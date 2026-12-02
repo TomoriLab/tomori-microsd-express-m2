@@ -7,12 +7,21 @@ pub(crate) const APP_SIZE: usize = 0x2200;
 const SIZE: usize = 0x4000;
 const MANIFEST: usize = 0x100;
 const PAYLOAD: usize = 0x200;
-const CONTROL: u64 = 0x308;
-const ADDRESS: u64 = 0x30c;
+pub(crate) const CONTROL: u64 = 0x308;
+pub(crate) const ADDRESS_DATA: u64 = 0x30c;
 const MAGIC: &[u8; 8] = b"TOMORI7U";
 const WITNESS: [u8; 16] = [
     0x54, 0x4f, 0x4d, 0x4f, 0x52, 0x49, 0x37, 0x55, 0x51, 0xa6, 0x13, 0x78, 0xc2, 0x4d, 0x90, 0xef,
 ];
+
+pub(crate) fn staging_range(start: usize, length: usize) -> bool {
+    let Some(end) = start.checked_add(length) else {
+        return false;
+    };
+    (start | length) & 1 == 0
+        && ((start >= MANIFEST && end <= MANIFEST + 64)
+            || (start >= PAYLOAD && end <= PAYLOAD + APP_SIZE))
+}
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
@@ -91,18 +100,14 @@ impl<R: Registers> Eeprom<'_, R> {
         }
         let mut out = Vec::with_capacity(len);
         for off in (at..at + len).step_by(2) {
-            self.0.write(ADDRESS, (off / 2) as u32)?;
+            self.0.write(ADDRESS_DATA, (off / 2) as u32)?;
             self.command(3)?;
-            out.extend_from_slice(&((self.0.read(ADDRESS)? >> 16) as u16).to_le_bytes());
+            out.extend_from_slice(&((self.0.read(ADDRESS_DATA)? >> 16) as u16).to_le_bytes());
         }
         Ok(out)
     }
     fn write(&mut self, at: usize, data: &[u8]) -> Result<(), String> {
-        let end = at + data.len();
-        if (at | end) & 1 != 0
-            || !((at >= MANIFEST && end <= MANIFEST + 64)
-                || (at >= PAYLOAD && end <= PAYLOAD + APP_SIZE))
-        {
+        if !staging_range(at, data.len()) {
             return Err("protected EEPROM address".into());
         }
         if self.ready()? & 0x0c != 0 {
@@ -119,7 +124,8 @@ impl<R: Registers> Eeprom<'_, R> {
                     return Err("EEPROM write enable rejected".into());
                 }
                 let word = u32::from(u16::from_le_bytes([pair[0], pair[1]]));
-                self.0.write(ADDRESS, word << 16 | (offset / 2) as u32)?;
+                self.0
+                    .write(ADDRESS_DATA, word << 16 | (offset / 2) as u32)?;
                 self.command(2)?;
                 self.ready()?;
                 Ok(())
@@ -190,12 +196,12 @@ impl Registers for Image {
     fn read(&mut self, reg: u64) -> Result<u32, String> {
         match reg {
             CONTROL => Ok(self.control),
-            ADDRESS => Ok(self.address),
+            ADDRESS_DATA => Ok(self.address),
             _ => Err("unknown register".into()),
         }
     }
     fn write(&mut self, reg: u64, val: u32) -> Result<(), String> {
-        if reg == ADDRESS {
+        if reg == ADDRESS_DATA {
             self.address = val;
             return Ok(());
         }

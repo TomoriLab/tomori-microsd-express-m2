@@ -6,6 +6,11 @@ mod live;
 #[cfg(any(target_os = "macos", test))]
 mod macos;
 mod output;
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+mod pci_layout;
+#[cfg(all(target_os = "linux", tomori_qemu_fixture))]
+#[path = "../../../simulation/qemu/fixture-linux.rs"]
+mod qemu_listing;
 #[cfg(target_os = "linux")]
 mod qualification;
 #[cfg(target_os = "windows")]

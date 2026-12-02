@@ -1,14 +1,11 @@
 //! Linux PCI configuration access for an individually qualified, empty R9.
 //! Only the staging engine may issue serial EEPROM operations.
-use crate::firmware::{self, Package, Registers};
+use crate::firmware::{self, Package, Registers, ADDRESS_DATA, CONTROL};
 use crate::linux::{self, bdf, cap_from};
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-
-const CONTROL: u64 = 0x308;
-const ADDRESS_DATA: u64 = 0x30c;
 
 fn rd<const N: usize>(fd: &File, at: u64) -> Result<[u8; N], String> {
     let mut buf = [0; N];
@@ -162,7 +159,7 @@ impl Session {
 
 fn permitted_word(word: u16) -> bool {
     let byte = usize::from(word) * 2;
-    (0x0100..0x0140).contains(&byte) || (0x0200..0x0200 + firmware::APP_SIZE).contains(&byte)
+    firmware::staging_range(byte, 2)
 }
 impl Registers for Session {
     fn read(&mut self, reg: u64) -> Result<u32, String> {

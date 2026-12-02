@@ -13,3 +13,6 @@ plist = "1"
 
 [dev-dependencies]
 plist = "1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(tomori_qemu_fixture)"] }

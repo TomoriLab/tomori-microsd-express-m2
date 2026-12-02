@@ -2,14 +2,13 @@
 //! intervening driver/service nodes before its immediate child PCI functions.
 //! The register properties come from IOPCIBridge::checkProperties in Apple's
 //! IOPCIFamily. The archive structure is emitted by IOKitTools/ioreg.tproj.
-use crate::Adapter;
+use crate::{pci_layout, Adapter};
 use plist::{Dictionary, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 const FLAGS: &str = "IOPCIExpressCapabilities";
 const LINK: &str = "IOPCIExpressLinkCapabilities";
 const SLOT: &str = "IOPCIExpressSlotCapabilities";
-const LINK_MASK: u32 = 0xff3c_0fff;
 
 fn children(node: &Dictionary) -> impl Iterator<Item = &Dictionary> {
     node.get("IORegistryEntryChildren")
@@ -39,8 +38,8 @@ fn register(node: &Dictionary, name: &str) -> Option<u32> {
 
 fn bridge(node: &Dictionary) -> bool {
     conforms(node, "IOPCIDevice")
-        && register(node, "vendor-id") == Some(0x12d8)
-        && register(node, "device-id") == Some(0xc008)
+        && register(node, "vendor-id") == Some(pci_layout::VENDOR.into())
+        && register(node, "device-id") == Some(pci_layout::DEVICE.into())
         && register(node, "class-code").is_some_and(|c| c >> 8 == 0x0604)
 }
 
@@ -128,11 +127,13 @@ fn candidate(node: &Dictionary) -> Result<Option<Adapter>, String> {
     }
     let mut ports = Vec::new();
     nearest_pci(node, &mut ports);
-    if ports.len() != 5 || !ports.iter().all(|p| bridge(p)) {
+    if ports.len() != pci_layout::PORTS.len() || !ports.iter().all(|p| bridge(p)) {
         return Ok(None);
     }
     // Match capability version 2, role, and upstream Slot Implemented clear.
-    if required(node, FLAGS)? & 0x1ff != 0x52 || required(node, LINK)? & LINK_MASK != 0x0004_0013 {
+    if required(node, FLAGS)? & 0x1ff != 0x52
+        || required(node, LINK)? & pci_layout::LINK_MASK != pci_layout::UPSTREAM_LINK
+    {
         return Ok(None);
     }
     let mut mapped = BTreeMap::new();
@@ -143,13 +144,13 @@ fn candidate(node: &Dictionary) -> Result<Option<Adapter>, String> {
             return Ok(None);
         }
     }
-    if !mapped.keys().copied().eq([1, 4, 5, 6, 7]) {
+    if !mapped.keys().copied().eq(pci_layout::PORTS.map(u32::from)) {
         return Ok(None);
     }
     let port = mapped[&1];
     if required(port, FLAGS)? & 0x100 == 0
-        || required(port, LINK)? & LINK_MASK != 0x0138_0013
-        || required(port, SLOT)? != 0x0008_8943
+        || required(port, LINK)? & pci_layout::LINK_MASK != pci_layout::CARD_LINK
+        || required(port, SLOT)? != pci_layout::CARD_SLOT
     {
         return Ok(None);
     }

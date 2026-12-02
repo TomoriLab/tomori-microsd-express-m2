@@ -1,6 +1,7 @@
 //! Read-only recognition of the R9 port layout in Linux PCI sysfs.
 //! The standard PCIe capability is discovered through the capability list.
-use crate::Adapter;
+use crate::{pci_layout, Adapter};
+use pci_layout::PORTS;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io;
@@ -22,14 +23,13 @@ struct Profile {
 // These match the checks performed before enabling the link in the R9
 // controller's configure() in work/A7-routing/rust/src/logic.rs.
 const R9: Profile = Profile {
-    upstream: (0x12d8, 0xc008),
-    downstream: (0x12d8, 0xc008),
-    upstream_link: (0xff3c_0fff, 0x0004_0013),
-    card_link: (0xff3c_0fff, 0x0138_0013),
-    slot_cap: (0xffff_ffff, (1 << 19) | (1 << 15) | (18 << 7) | 0x43),
+    upstream: (pci_layout::VENDOR, pci_layout::DEVICE),
+    downstream: (pci_layout::VENDOR, pci_layout::DEVICE),
+    upstream_link: (pci_layout::LINK_MASK, pci_layout::UPSTREAM_LINK),
+    card_link: (pci_layout::LINK_MASK, pci_layout::CARD_LINK),
+    slot_cap: (u32::MAX, pci_layout::CARD_SLOT),
     pcie_version: Some(2),
 };
-const PORTS: [u8; 5] = [1, 4, 5, 6, 7];
 
 pub(super) fn bdf(name: &str) -> bool {
     let b = name.as_bytes();
@@ -283,12 +283,15 @@ fn scan_tree(root: &Path, profile: Profile) -> Result<Vec<Adapter>, String> {
 }
 
 pub(crate) fn scan() -> Result<Vec<Adapter>, String> {
+    #[cfg(tomori_qemu_fixture)]
+    return crate::qemu_listing::scan();
+    #[cfg(not(tomori_qemu_fixture))]
     scan_tree(Path::new("/sys"), R9)
 }
 
 // The QEMU surrogate has different silicon IDs and immutable advertised caps.
 // Production scan() always uses R9. The fixture retains all topology checks.
-#[cfg(test)]
+#[cfg(any(test, tomori_qemu_fixture))]
 pub(crate) fn scan_qemu(
     root: &Path,
     upstream_link: Mask,
