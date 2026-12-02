@@ -5,6 +5,7 @@
 *.tsv text eol=lf
 # The native record's checksum covers its original line endings.
 hardware/A7/Tomori-A7-R10.drc.tsv -text !eol whitespace=cr-at-eol
+hardware/A7/Tomori-A7-R11.drc.tsv -text !eol whitespace=cr-at-eol
 *.hex text eol=lf
 *.sh text eol=lf
 *.cir text eol=lf

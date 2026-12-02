@@ -54,4 +54,23 @@ class SwitchPins(unittest.TestCase):
             check_clkreq_isolation(self.save())
         ET.SubElement(switch_net, "contactref", element="U_XLAT", pad="3")
         ET.SubElement(host_net, "contactref", element="U_XLAT", pad="6")
-        check_clkreq_isolation(self.save())
+        with self.assertRaisesRegex(ValueError, "Q46"):
+            check_clkreq_isolation(self.save())
+
+    def test_r11_bidirectional_translator_and_pullup(self):
+        board = BOARD.with_name("Tomori-A7-R11.brd")
+        check_clkreq_isolation(board)
+        for name, pad, destination, message in (
+            ("Q46", "1", "V3V3", "Q46"), ("Q46", "3", "SW_1V8_AON", "dangling|Q46"),
+            ("R84", "2", "V3V3", "R84"),
+        ):
+            with self.subTest(pin=name + "." + pad):
+                self.board = ET.parse(board)
+                signals = self.board.findall(".//board/signals/signal")
+                pin = f"contactref[@element='{name}'][@pad='{pad}']"
+                source = next(s for s in signals if s.find(pin) is not None)
+                contact = source.find(pin)
+                source.remove(contact)
+                next(s for s in signals if s.get("name") == destination).append(contact)
+                with self.assertRaisesRegex(ValueError, message):
+                    check_clkreq_isolation(self.save())

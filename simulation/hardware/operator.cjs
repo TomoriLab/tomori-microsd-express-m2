@@ -17,7 +17,7 @@ class CardOperator {
         if (this.card !== "original") return;
         const epoch = ++this.lightEpoch;
         const noticed = this.io.now();
-        this.io.record("user_noticed_safe", "Visible PB4 SAFE rose");
+        this.io.record("user_noticed_safe", "The D11 SAFE indicator illuminated");
         if (this.config.revoke) {
             this.io.schedule(noticed + this.config.reactionMs - this.config.withdrawLeadMs, this.io.revoke);
         }
@@ -120,10 +120,19 @@ function runOperatorSuite(waveDir, outputDir, args, devices) {
         format: 1, firmware_full_flash_sha256: devices.flashHash, eeprom_sha256: devices.eepromHash,
         board_sha256: manifests[0].board_sha256, template_sha256: manifests[0].template_sha256,
         reaction_ms: reactionMs, exchange_ms: exchangeMs, waveform_sha256: {}, trials: [], challenges: [],
-        model: "A single operator observes PB4, waits, checks the same continuous indication and exchanges the card. " +
-            "The switch returns presence over I2C. The final off-state rails are held at the last ngspice sample. " +
+        model: "A simulated operator observes D11, waits, then checks continuity at the instant of removal. " +
+            "This final check assumes zero human stopping latency. The switch reports presence over I2C. " +
             "The replacement stays in an unpowered slot. Host approval is a stimulus; OS drain, boot and NVMe enumeration are outside this model.",
     };
+    let reapply;
+    if (manifests[0].indicator?.shunt) {
+        const info = manifests[0].reapply;
+        if (!info) throw Error("The shunted indicator requires the reapplication waveform");
+        reapply = new devices.Wave(path.join(waveDir, info.file));
+        if (reapply.sha256 !== info.sha256) throw Error("Stale power-reapplication waveform");
+        summary.reapply_sha256 = reapply.sha256;
+        summary.indicator = manifests[0].indicator;
+    }
     function replay(row, source, offset, kind, withdrawLeadMs = null) {
         const [name, waveName, mode, stretch] = row;
         const filename = path.join(directories[source], waveName + ".csv");
@@ -135,6 +144,7 @@ function runOperatorSuite(waveDir, outputDir, args, devices) {
             revoke: withdrawLeadMs !== null, withdrawLeadMs, reactionMs, exchangeMs };
         const { operator, stats } = devices.experiment(devices.flash, wave, {
             ...config, operator: config, hostDelay: 64.25 + offset, expanderDelay: 0.73,
+            indicator: manifests[source].indicator, reapply: config.revoke ? reapply : undefined,
             endMs: 650 + reactionMs + exchangeMs,
         });
         const trial = evaluateTrial(config, operator, stats, devices);
@@ -173,7 +183,9 @@ function runOperatorSuite(waveDir, outputDir, args, devices) {
     fs.mkdirSync(outputDir, { recursive: true });
     fs.writeFileSync(path.join(outputDir, "operator-summary.json"), JSON.stringify(summary, null, 2) + "\n");
     console.log("Operator replay", summary.totals);
-    if (summary.totals.unsafe_or_incomplete || !summary.totals.replaced) process.exitCode = 1;
+    if (summary.totals.unsafe_or_incomplete || !summary.totals.replaced ||
+        (summary.indicator?.shunt && (summary.totals.replaced !== phases.length ||
+            summary.challenges.some(trial => trial.result !== "PASS")))) process.exitCode = 1;
 }
 
 module.exports = { CardOperator, runOperatorSuite };

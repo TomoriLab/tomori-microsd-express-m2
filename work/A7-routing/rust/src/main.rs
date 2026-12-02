@@ -3,6 +3,8 @@
 #![feature(asm_experimental_arch)]
 
 mod board;
+#[path = "../field-boot/src/memory.rs"]
+mod memory;
 mod startup;
 use board::Board;
 use tomori_a7::logic::{
@@ -43,6 +45,7 @@ fn service(board: &mut Board) {
     let mut thermal = LinkThermal::default();
     let mut thermal_tick = 0u8;
     let mut rail_wait = 0u16;
+    let mut retry_power_sample = true;
     while board.host_ready() {
         board::feed_watchdog();
         let slot = match board.read(1, 0x80) {
@@ -54,6 +57,7 @@ fn service(board: &mut Board) {
                 board.led(false);
                 eject = EjectState::default();
                 rail_wait = 0;
+                retry_power_sample = true;
                 continue;
             }
         };
@@ -65,6 +69,15 @@ fn service(board: &mut Board) {
         let rails_good = (350..=387).contains(&adc18) && (642..=709).contains(&adc33);
         let powered = on && present;
         board.good(powered && rails_good);
+        // A switch read can straddle host power-off, particularly with clock
+        // stretching. Reacquire the entire input set once if the older ON
+        // snapshot conflicts with the newer ADCs during a pending request.
+        // Sustained ON with bad rails still invalidates the request.
+        if retry_power_sample && eject.pending && powered && !rails_good && slot & (1 << 17) == 0 {
+            retry_power_sample = false;
+            continue;
+        }
+        retry_power_sample = true;
         rail_wait = if powered && !rails_good {
             (rail_wait + 1).min(500)
         } else {

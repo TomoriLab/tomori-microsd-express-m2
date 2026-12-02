@@ -16,7 +16,7 @@ from check_power import check as check_power
 ROOT = Path(__file__).resolve().parents[2]
 FW = Path("work/A7-routing/rust")
 CLI = Path("tools/tomorisdctl")
-BOARD = Path("hardware/A7/Tomori-A7-R9.brd")
+BOARD = Path("hardware/A7/Tomori-A7-R11.brd")
 HEX = FW / "dist/tomori-a7-attiny1616.hex"
 EEPROM = FW.parent / "a7_eeprom_bench_only.bin"
 
@@ -94,7 +94,11 @@ def analog(output, board_path):
     operator = output / "operator"
     run("node", "simulation/hardware/firmware_cosim.cjs", waves, operator, "operator",
         "--fault-waves", output / "fault-waveforms")
-    run(sys.executable, "simulation/hardware/sequence_witness.py", output, "--output", operator / "witness-proposal.json")
+    proposal = operator / "witness-proposal.json"
+    if "shutdown_template_sha256" in json.loads((waves / "analog-manifest.json").read_text()):
+        proposal.unlink(missing_ok=True)
+    else:
+        run(sys.executable, "simulation/hardware/sequence_witness.py", output, "--output", proposal)
 
 
 def main():

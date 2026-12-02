@@ -1,4 +1,4 @@
-"""Render operator actions and LED timing from a completed R10 co-simulation."""
+"""Render operator actions and LED timing from completed co-simulation trials."""
 import argparse
 import json
 from pathlib import Path
@@ -44,7 +44,8 @@ def plot(source, destination):
     axis.set_xlim(-.5, 16.5)
     axis.set_ylim(3.6, -.65)
     axis.set_xlabel("Host command phase index (0.5 ms per step, 1.0 ms for stretched I²C)")
-    axis.set_title("R10 card exchange across 68 command timings", loc="left", fontsize=14, fontweight="bold")
+    count = sum(t["kind"] == "phase" for t in report["trials"])
+    axis.set_title(f"Card exchange across {count} command timings", loc="left", fontsize=14, fontweight="bold")
     shown = {t["outcome"] for t in report["trials"] if t["kind"] == "phase"}
     handles = [Line2D([], [], linestyle="none", marker="s", color=c, label=k.capitalize())
                for k, c in palette.items() if k in shown]

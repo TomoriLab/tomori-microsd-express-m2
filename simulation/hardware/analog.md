@@ -1,9 +1,26 @@
-# A7 R9 analog shutdown model
+# A7 analog shutdown model
+
+## Running the R11 revision
+
+```sh
+python simulation/hardware/run.py outputs/r11/waveforms --board hardware/A7/Tomori-A7-R11.brd
+python simulation/hardware/run.py outputs/r11/fault-waveforms --suite faults --board hardware/A7/Tomori-A7-R11.brd
+```
+
+On R11, a low EN18 drives Q47 through the CTRL_HOLD-powered U85. R85 discharges CARD_1V8 even after the buck falls below its specified input voltage. U15's 562 kΩ / 10 kΩ divider trips at nominally 21.7 mV. The two modeled ±12 mV offsets keep the trip below the firmware's nominal 39.0625 mV low-rail boundary. R85's peak nominal current is bounded by 1.8 V / 4.12 Ω = 437 mA. A 75 µF card-plus-board rail stores 122 µJ at 1.8 V. If the regulator is stuck on continuously, R85 can dissipate 0.80 W at 1.8 V and minimum resistance. The selected 1206 PCAN is rated 2 W at 70 °C. Its linear derating to zero at 150 °C gives approximately 1.63 W at 85 °C. Actual allowable dissipation depends on the board copper and assembly. The manufacturer used a larger heat-spreading test board with thermal vias. [Comparator](https://www.ti.com/lit/ds/symlink/tlv3012.pdf) · [Discharge resistor](https://www.vishay.com/docs/60125/pcan.pdf)
+
+U86's SN74LVC1G58 has C tied low. Its output is the R86/C87 delayed EN33 signal AND the inverse of CLK_CMD_3V3. The host-side M2_3V3 supply powers U86. Both command withdrawal and a previously charged timing capacitor are required to extend U4 enable. D85 preserves the original immediate EN33 path, so the RC delay does not slow startup. A power-only command with clock held high bypasses the timer. U16 also waits for EN18 and the physical 1.8 V comparator. The independent `fast_grace.csv` experiment lowers R86 by 1% and C87 by 28%, sets input sink leakage to 1 µA and raises the assumed falling threshold to 0.433 × M2_3V3. It starts with a fully powered card. [Gate truth table and thresholds](https://www.ti.com/lit/ds/symlink/sn74lvc1g58.pdf) · [C87 characterization](https://product.tdk.com/system/files/dam/doc/product/capacitor/ceramic/mlcc/charasheet/c2012x7r1e105k125ab.pdf)
+
+C54 is a polarized 100 µF reservoir on the output of U47. Its model uses a separate 0.2 Ω series resistance. At the typical design slew rate of 0.606 V/ms from the 3.3 nF C60, the extra 78 µF versus R10 draws about 47 mA during ramp-up. A 156 µF C54 plus 120% of the other protected and control-hold capacitors draws approximately 124 mA from capacitive charging alone. These estimates exclude regulator startups, load current and eFuse production variation. The added capacitor is behind the reverse-blocking FETs. During a sudden input collapse the protected reservoir can still supply a transient reverse current until the eFuse turns off. The reverse-charge result is model dependent. [Reservoir tolerance and ESR](https://www.vishay.com/docs/40189/t58.pdf) · [eFuse slew and reverse blocking](https://www.ti.com/lit/ds/symlink/tps25947.pdf)
+
+The R11 eject run also tests eight forced-input collapses with independent card capacitance and loading. It uses both comparator-offset polarities, 40–156 µF C54 (component tolerance plus temperature excursion), a 1%-high discharge resistor with an additional +1% temperature drift and a separate 150 mΩ hot routing allowance and independent board MLCC factors. The worst opposed loads put 47 µF and 10 kΩ on CARD_1V8 against 0.47 µF and 12 Ω on CARD_3V3. The runner requires disjoint crossing brackets, the 1.8 V bracket first, and both rails to remain below the ADC boundary thereafter. These bounds describe the selected resistive card/load models. Internal card inter-rail leakage, nonresistive UVLO loads and actual enclosure supply dynamics require separate evidence.
+
+## Reproducing the R9 baseline
 
 Run from the repository root with Python 3.8+ and ngspice. On Windows the runner also recognizes a local standalone ngspice console executable bundled with Autodesk. This experiment starts after R9 and a present card have reached a powered steady state.
 
 ```sh
-python simulation/hardware/run.py outputs/A7-hardware-simulation/analog
+python simulation/hardware/run.py outputs/A7-hardware-simulation/analog --board hardware/A7/Tomori-A7-R9.brd
 ```
 
 The runner reads the actual nets, component values and rail decoupling from `hardware/A7/Tomori-A7-R9.brd`. It checks pin assignments for the modeled parts and writes one transient CSV per case and an `analog-manifest.json` with the CAD hash, SPICE deck hash, effective load parameters and CSV hashes. The unmodified command was tested with ngspice-41. Each transient runs to 30 ms at 27 °C with adaptive integration steps of at most 3 µs.

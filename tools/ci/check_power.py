@@ -84,6 +84,10 @@ def check(board_path):
     parts, pins = load_board(board_path)
     for net, endpoints in CONNECTIONS.items():
         expected = set(endpoints.split())
+        if net == "SAFE_LED_A" and "Q45" in parts:
+            expected.add("Q45.3")
+        if net == "M2_3V3" and "U86" in parts:
+            expected.update(("U86.5", "C86.1"))
         expected.update(f"SWITCH_IF.{pin}" for pin in SWITCH_BALLS.get(net, "").split())
         for pin in sorted(expected):
             if pins.get(pin) != net:
@@ -119,19 +123,63 @@ def check(board_path):
     for high, low in [("R44", "R45"), ("R46", "R47")]:
         if values[low] <= 0 or not math.isclose(values[high], values[low]):
             raise ValueError(f"{high}/{low}: firmware ADC requires a 1:2 voltage divider")
-    if values["R16"] <= 0 or not math.isclose(values["R15"], 24 * values["R16"]):
-        raise ValueError("R15/R16: card 1.8 V discharge comparator divider must be 1:25 on R9")
+    top_to_bottom = 56.2 if "U85" in parts else 24
+    if values["R16"] <= 0 or not math.isclose(values["R15"], top_to_bottom * values["R16"]):
+        raise ValueError(f"R15/R16: discharge comparator requires a {top_to_bottom:g}:1 resistor ratio")
     for resistor, capacitor, tau in [("R13", "C21", 22e-6), ("R14", "C22", 100e-6),
                                      ("R66", "C62", 22e-6)]:
         if not math.isclose(values[resistor] * values[capacitor], tau):
             raise ValueError(f"{resistor}/{capacitor}: nominal R9 guard time constant changed")
 
-    # The controller alone drives the SAFE LED through R31. Timing and
-    # authorization are exercised by the firmware and mixed-signal tests.
+    if "Q45" in parts:
+        check_led_inhibit(board_path)
+    if "U85" in parts:
+        resistor = parts["R85"]
+        if ("PCAN1206K4R12FST5" not in resistor.get("value", "").split()
+                or not math.isclose(values["R85"], 4.12)):
+            raise ValueError("R85 requires the 2 W PCAN1206K4R12FST5 discharge resistor")
+        library = resistor.get("library")
+        package = resistor.get("package")
+        lands = ET.parse(board_path).findall(
+            f".//board/libraries/library[@name='{library}']/packages/package[@name='{package}']/smd")
+        # Vishay 60125, 1206 land pattern, nominal pad size 0.0755 x 0.0710 inch.
+        if len(lands) != 2 or any(
+            not all(math.isclose(actual, nominal, abs_tol=.01) for actual, nominal in
+                    zip(sorted(float(land.get(d)) for d in ("dx", "dy")), (1.8034, 1.9177)))
+            for land in lands
+        ):
+            raise ValueError("R85 does not use the Vishay PCAN1206 solder lands")
+
     return {"nominal_core_v": core_v,
             "nominal_efuse_limit_a": 3334 / engineering(parts["R60"].attrib["value"]),
             "core_contacts": len(SWITCH_BALLS["SW_CORE_0V95"].split()),
             "switch_ground_contacts": len(SWITCH_BALLS["GND"].split())}
+
+
+def check_led_inhibit(board_path):
+    """Check that the physical lamp can go dark while PB4 still requests light."""
+    from check_pcie import lands
+    from check_service_port import has_centerline_path
+
+    parts, pins = load_board(board_path)
+    q45 = parts.get("Q45")
+    if q45 is None or q45.get("value") != "PMV20XNER" or q45.get("populate") == "no":
+        raise ValueError("Q45 must be a populated PMV20XNER shunt across D11")
+    expected = {"Q45.1": "RUN_OK", "Q45.2": "GND", "Q45.3": "SAFE_LED_A",
+                "U42.1": "HP_PWR_CMD", "U42.2": "PRESENT_FILTER_IN", "U42.3": "GND",
+                "U42.4": "RUN_OK", "U42.5": "V3V3", "D11.1": "GND",
+                "D11.2": "SAFE_LED_A", "R31.1": "SAFE_LED_DRIVE", "R31.2": "SAFE_LED_A"}
+    for pin, net in expected.items():
+        if pins.get(pin) != net:
+            raise ValueError(f"{pin}: expected {net} in the SAFE LED inhibit path")
+    if not parts["U42"].get("value", "").startswith("SN74LV1T08") or parts["U42"].get("populate") == "no":
+        raise ValueError("U42 must drive Q45 from card presence and the slot power command")
+    board = ET.parse(board_path).find(".//board")
+    pads = lands(board)
+    for qpin, other in [("Q45.1", "U42.4"), ("Q45.2", "D11.1"), ("Q45.3", "D11.2")]:
+        signal = board.find(f"signals/signal[@name='{expected[qpin]}']")
+        if not has_centerline_path(signal, pads, qpin, other):
+            raise ValueError(f"no physical copper between {qpin} and {other}")
 
 
 def check_phy_reference(board_path):

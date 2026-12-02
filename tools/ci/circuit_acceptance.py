@@ -1,4 +1,4 @@
-"""Evaluate R9/R10 safety and availability requirements from fresh circuit and firmware traces."""
+"""Evaluate A7 safety and availability requirements from circuit and firmware traces."""
 import argparse
 import csv
 import hashlib
@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 import sys
 
-from check_power import check_phy_reference
+from check_power import check_phy_reference, read_board
+from check_rail_evidence import check_rail_evidence
 from check_operator import REQUIREMENTS as OPERATOR_REQUIREMENTS, assess as assess_operator
 from check_pinout import check_straps, check_clkreq_isolation
 
@@ -69,6 +70,9 @@ def evaluate(directory, board):
     if (summary["firmware_full_flash_sha256"] != fault_summary["firmware_full_flash_sha256"]
             or summary["eeprom_sha256"] != fault_summary["eeprom_sha256"]):
         raise ValueError("fault and removal experiments used different firmware or EEPROM")
+    values, _ = read_board(board)
+    if "R85" in values:
+        check_rail_evidence(directory / "waveforms", manifest, summary, values)
     for path, report, sim in (("waveforms", manifest, summary), ("fault-waveforms", faults, fault_summary)):
         if set(sim["waveform_sha256"]) != {c["wave"] for c in sim["cases"]}:
             raise ValueError("co-simulation does not identify every consumed waveform")

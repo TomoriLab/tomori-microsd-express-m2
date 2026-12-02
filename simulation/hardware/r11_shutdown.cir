@@ -1,0 +1,23 @@
+* C54 polymer capacitance and ESR are separate from the voltage-dependent board MLCCs.
+Rpoly protected reservoir .20
+Cpoly reservoir 0 @C54@
+* U85, Q47 and R85 discharge the 1.8 V output independently of U1's unpowered QOD.
+* Use a bounded hot-channel resistance, a lumped gate capacitance and finite drive.
+Binvert fastdrive 0 V=V(hold)*(1-edge(V(en18)-.45*V(hold),.025))
+Rdriver fastdrive fastgate 40
+Cgate fastgate 0 1.5n
+R85 card18 fasttrace @R85@
+Rreturn fasttrace fastsink {discharge_trace_ohm}
+Bq47 fastsink 0 I=V(fastsink)*(1e-8+edge(V(fastgate)-1.6,.075)/.10)
+* U86 SN74LVC1G58 with C=0 implements delayed EN33 (A) AND NOT CLK_CMD_3V3 (B).
+* The supply is host-side. No enabled drive or positive input clamp is assumed at 0 V.
+* The falling Schmitt threshold is the relevant one for this powered shutdown.
+R86 en33 gracerc @R86@
+C87 gracerc 0 @C87@
+Igrace gracerc 0 {grace_input_leak}
+Bgrace graceout 0 V=V(m2)*edge(V(gracerc)-grace_trip_fraction*V(m2),.012)*(1-edge(V(regclk)-.45*V(m2),.012))
+* BAT54C connects the original and conditional enable paths without cross-driving.
+Ddirect en33 en33_grace grace_diode
+Dgrace graceout en33_grace grace_diode
+.model grace_diode D(Is=1e-7 N=1.1 Rs=2 Cjo=10p)
+R87 en33_grace 0 @R87@

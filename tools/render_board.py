@@ -232,7 +232,7 @@ class View:
                 self.socket(xf,pkg)
                 continue
             x,y,u,v=bounds(pkg)
-            if nm in ("C0402","C0603","C0805_CORE"):
+            if nm in ("C0402","C0603","C0805_CORE","PCAN1206"):
                 self.poly(rounded(x,y,u,v,.07),SOLDER,xf)
                 band=(u-x)*.19
                 self.poly(rounded(x+band,y+.018,u-band,v-.018,.045),"#a18a68" if ref.startswith("C") else "#292c2c",xf)
@@ -251,6 +251,12 @@ class View:
             if nm=="TFM201610ALM":
                 self.poly(rounded(x,y,u,v,.19),"#585857",xf)
                 self.poly(rounded(x+.08,y+.08,u-.08,v-.08,.12),"#63625d",xf)
+                continue
+            if nm == "T58_A0_3216_10":
+                # The T58 marks its anode at terminal 1. Mirror the stripe with the body.
+                self.poly(rounded(x,y,u,v,.10), "#302f2c", xf)
+                anode_x = f(pkg.find("smd[@name='1']"), "x")
+                self.poly(rounded(anode_x-.09,y+.09,anode_x+.09,v-.09,.02), "#d4d0c1", xf)
                 continue
             radius=min(.13,(u-x)/7,(v-y)/7)
             self.poly(rounded(x,y,u,v,radius),"#232725",xf)

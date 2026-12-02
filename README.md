@@ -10,9 +10,11 @@ PCIe 장치 목록에는 PI7C9X3G606GP 브리지와 카드의 NVMe 컨트롤러�
 
 ## 하드웨어
 
-R10은 앞면에 전압 감지·접지·UPDI 포고 패드를 추가하고 스위치의 PHY 기준 저항을 배선했다. Fusion 2707.1.23에서 이 보드를 검사한 결과 오류·경고·미배선은 각각 0개다. 회로 시뮬레이션에는 제거 완료 LED가 켜지지 않는 타이밍과 입력 급락 시 카드 레일 방전 순서 역전이 남아 있어 제작 승인은 보류한다. [R10 보드](hardware/A7/Tomori-A7-R10.brd) · [회로도](hardware/A7/Tomori-A7-R10.sch) · [Fusion DRC 기록](hardware/A7/Tomori-A7-R10.drc.tsv) · [서비스 패드 위치](hardware/A7/service/Tomori-A7-R10-UPDI.png)
+R11은 호스트가 슬롯 전원과 클록을 차단하면 3.3 V를 잠시 유지해 ATtiny1616이 1.8 V 방전을 먼저 관측할 시간을 확보합니다. 호스트가 다시 전원을 요청하면 Q45가 앞면의 제거 완료 LED를 소등합니다. 입력 급락 시에는 별도 방전 경로가 1.8 V 레일을 방전합니다. [R11 보드](hardware/A7/Tomori-A7-R11.brd) · [R11 회로도](hardware/A7/Tomori-A7-R11.sch) · [시험 조건](docs/testing.md#user-removal-and-reinsertion)
 
-Fusion Electronics에서 [R9 보드](hardware/A7/Tomori-A7-R9.brd)와 [R9 회로도](hardware/A7/Tomori-A7-R9.sch)를 같은 폴더에 두고 엽니다. 부품 157개와 넷에 할당한 단자 593개가 일치합니다. [실장 전·후 앞뒷면 PNG](hardware/A7/previews/)는 동일한 보드에서 생성했습니다.
+제거 시뮬레이션에서는 68개 시간 조건에서 R11이 모두 교체를 완료했습니다. R10의 기존 펌웨어와 회로를 함께 시험했을 때는 같은 68개 조건 중 15개에서 완료했습니다. R10의 Fusion DRC는 오류·경고·미배선 모두 0개였습니다. [R10 Fusion DRC 기록](hardware/A7/Tomori-A7-R10.drc.tsv) · [서비스 패드 위치](hardware/A7/service/Tomori-A7-R10-UPDI.png)
+
+Fusion Electronics에서는 같은 리비전의 보드와 회로도를 한 폴더에서 엽니다. R11의 회로도와 PCB에서 부품 177개와 연결된 단자 650개가 일치합니다. [실장 전 앞면](hardware/A7/previews/Tomori-A7-R11-bare-front.png) · [실장 전 뒷면](hardware/A7/previews/Tomori-A7-R11-bare-back.png) · [실장 후 앞면](hardware/A7/previews/Tomori-A7-R11-assembled-front.png) · [실장 후 뒷면](hardware/A7/previews/Tomori-A7-R11-assembled-back.png)
 
 | Fusion 전체 DRC | 오류 합계 | 그중 미배선 | 경고 |
 |---|---:|---:|---:|
@@ -20,6 +22,7 @@ Fusion Electronics에서 [R9 보드](hardware/A7/Tomori-A7-R9.brd)와 [R9 회로
 | [R7 중간 검토본](hardware/A7/Tomori-A7-R7.drc.tsv) | 10 | 2 | 102 |
 | [R9 배선 검토본](hardware/A7/Tomori-A7-R9.drc.tsv) | 0 | 0 | 0 |
 | [R10 서비스 포트 검토본](hardware/A7/Tomori-A7-R10.drc.tsv) | 0 | 0 | 0 |
+| [R11 전원·제거 회로 검토본](hardware/A7/Tomori-A7-R11.drc.tsv) | 0 | 0 | 0 |
 
 R7의 나머지 오류 8개는 카드 소켓의 비아 금지 영역에서 발생했습니다. 경고 102개는 와이어 스텁입니다.
 
@@ -28,14 +31,14 @@ R9에서 Fusion 2706.1.17 전체 DRC를 두 번 실행했습니다. 승인 처�
 Fusion에서 검사할 2D 보드를 열고 Preferences → General → API에서 로컬 MCP 서버를 켭니다. 검사 도구는 현재 열린 보드를 내보내 입력 XML과 대조합니다. 종료 코드는 통과 시 0, 위반 발견 시 1, 입력 확인이나 검사 실패 시 2입니다.
 
 ```powershell
-python tools/fusion_drc.py hardware/A7/Tomori-A7-R9.brd hardware/A7/Tomori-A7-R9.drc.tsv
+python tools/fusion_drc.py hardware/A7/Tomori-A7-R11.brd hardware/A7/Tomori-A7-R11.drc.tsv
 ```
 
 ## 슬롯 제어
 
 [제어기 소스](work/A7-routing/rust/src/)는 PI7C9X3G606GP 스위치와 ATtiny1616을 대상으로 합니다. 꺼내기 버튼으로 호스트에 제거를 요청하고 슬롯 전원 차단 명령, PERST#, REFCLK 제어 상태 및 두 카드 전원 레일의 방전을 확인한 뒤 완료 LED를 켜는 설계입니다. 호스트별 핫스왑 호환성은 확인 중입니다.
 
-R9에서 U40은 I²C로 슬롯 전원 명령을 읽습니다. 방전 비교기의 출력은 3.3 V 차단 회로에 직접 연결되며 U40에서 과거 상태를 읽을 수 없습니다. 호스트 차단 명령을 처음 읽었을 때 두 전압이 이미 낮으면 정상 제거에서도 LED가 꺼진 채 남을 수 있습니다. LED를 안정적으로 켜야 하는 다음 보드 리비전에는 호스트 명령과 중간 방전 상태를 기록할 하드웨어가 필요합니다.
+R11에서는 호스트 슬롯 명령을 읽는 사이 전압이 떨어지면 펌웨어가 명령과 전압을 한 번 다시 읽습니다. 호스트의 차단 승인, 리셋과 클록 차단, 1.8 V의 선행 방전 및 두 전압의 연속 방전 판정을 거쳐 LED를 켭니다. 전원이 다시 인가될 때의 경합 시험은 사용자가 카드를 뽑는 시점까지 LED를 확인한다고 가정합니다. ORICO AAGM2-U4와 PC 내부 슬롯에서 운영체제가 승인하는 시점과 실제 카드에 대한 호환성은 실물 검증 항목입니다. [시뮬레이션과 실물 시험 범위](docs/testing.md)
 
 [EEPROM 생성기](work/A7-routing/make_eeprom.py)는 16 KiB 벤치용 이미지를 만듭니다. `PORTCFG = 101`로 선택된 P0·P1·P4·P5·P6·P7의 링크 기능 레지스터에 ASPM 지원값 `00b`를 기록하며, 카드가 연결된 P1에만 슬롯 기능을 설정합니다. 데이터시트 표 5-9는 16비트 서명과 레코드의 하위·상위 워드 순서를 정의합니다. 워드 안의 바이트 순서, 헤더를 포함한 60바이트 길이 해석, EEPROM 레지스터 주소의 DWORD 단위 인코딩은 제조사 검증 이미지 또는 실제 칩 자동 로드와 레지스터 판독으로 확인해야 합니다. [Diodes DS43484 Rev 5-2, §§5.1·5.3·9.3.45](https://www.diodes.com/datasheet/download/PI7C9X3G606GP.pdf)
 
@@ -65,7 +68,7 @@ node work/A7-routing/rust/src/tests/watchdog_timing.cjs work/A7-routing/rust/dis
 
 ## 호스트 및 전원 시뮬레이션
 
-CLI의 업데이트 패키지 형식은 [package.rs](tools/tomorisdctl/src/firmware/package.rs)에서 검증한다. 실제 Linux 장치와 [파일 기반 EEPROM 모델](tools/tomorisdctl/src/firmware/image.rs)은 같은 [기록·재판독 절차](tools/tomorisdctl/src/firmware.rs)를 사용한다. 전원 시뮬레이션은 [기판에서 읽은 회로와 부품값](simulation/hardware/board_model.py)에 [부하·고장 조건](simulation/hardware/scenarios.py)을 적용한다. 실험은 `python simulation/hardware/run.py`로 실행한다.
+CLI의 업데이트 패키지 형식은 [package.rs](tools/tomorisdctl/src/firmware/package.rs)에서 검증한다. 실제 Linux 장치와 [파일 기반 EEPROM 모델](tools/tomorisdctl/src/firmware/image.rs)은 같은 [기록·재판독 절차](tools/tomorisdctl/src/firmware.rs)를 사용한다. 전원 시뮬레이션은 [기판에서 읽은 회로와 부품값](simulation/hardware/board_model.py)에 [부하·고장 조건](simulation/hardware/scenarios.py)을 적용한다. R11 전원 파형은 `python simulation/hardware/run.py outputs/r11/waveforms`로 생성한다.
 
 [Linux/QEMU 실험](simulation/qemu/README.md)에서 사용이 끝난 파일시스템을 마운트 해제한 뒤 버튼 이벤트, 슬롯 전원 차단 명령, 재삽입 및 데이터 해시 일치를 확인했습니다. [어댑터 제품명 검토](docs/pci-device-name.md)는 세 운영체제에서 표시할 수 있는 이름과 Linux 게스트에서 재현한 범위를 설명합니다.
 

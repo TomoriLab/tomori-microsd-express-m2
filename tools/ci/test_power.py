@@ -5,7 +5,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
-from check_power import check, check_phy_reference
+from check_power import check, check_led_inhibit, check_phy_reference
 
 BOARD = Path(__file__).resolve().parents[2] / "hardware/A7/Tomori-A7-R9.brd"
 
@@ -38,6 +38,29 @@ class PowerDesign(unittest.TestCase):
         self.assertAlmostEqual(report["nominal_efuse_limit_a"], 3.334)
         self.assertEqual(report["core_contacts"], 13)
         self.assertEqual(report["switch_ground_contacts"], 26)
+
+    def test_r11_must_be_able_to_extinguish_the_physical_led(self):
+        board = BOARD.with_name("Tomori-A7-R11.brd")
+        check_led_inhibit(board)
+        self.tree = ET.parse(board)
+        self.signals = self.tree.find(".//board/signals")
+        self.move("Q45", "1", "GND")
+        with self.assertRaisesRegex(ValueError, "Q45.1"):
+            check_led_inhibit(self.save())
+
+        self.tree = ET.parse(board)
+        anode = self.tree.find(".//signal[@name='SAFE_LED_A']")
+        for wire in anode.findall("wire"):
+            anode.remove(wire)
+        with self.assertRaisesRegex(ValueError, "physical copper"):
+            check_led_inhibit(self.save())
+
+    def test_r11_discharge_resistor_requires_the_power_rated_part(self):
+        self.tree = ET.parse(BOARD.with_name("Tomori-A7-R11.brd"))
+        resistor = self.tree.find(".//elements/element[@name='R85']")
+        resistor.set("value", "4.12R 1% 0.1W")
+        with self.assertRaisesRegex(ValueError, "2 W PCAN1206"):
+            check(self.save())
 
     def test_unprotected_core_and_wrong_ball_assignments(self):
         for ref, pad, destination, error in [

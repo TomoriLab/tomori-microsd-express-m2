@@ -1,10 +1,24 @@
 """Exercise the recovery-port checks against changes to the actual R10 layout."""
+import math
 from pathlib import Path
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
-from check_service_port import BOARD, check
+from check_pcie import lands, xy
+from check_service_port import BOARD, check, has_centerline_path
+
+
+class RotatedLand(unittest.TestCase):
+    def test_native_landing_on_discharge_resistor(self):
+        board = ET.parse(BOARD.with_name("Tomori-A7-R11.brd")).find(".//board")
+        signal = board.find("signals/signal[@name='FAST18_SINK']")
+        pads = lands(board)
+        self.assertTrue(has_centerline_path(signal, pads, "R85.2", "Q47.3"))
+        wire = signal.find("wire")
+        suffix = min(("1", "2"), key=lambda side: math.dist(xy(wire, side), pads["R85.2"].center))
+        wire.set("x" + suffix, str(float(wire.get("x" + suffix)) + 0.001))
+        self.assertFalse(has_centerline_path(signal, pads, "R85.2", "Q47.3"))
 
 
 class RecoveryCopper(unittest.TestCase):

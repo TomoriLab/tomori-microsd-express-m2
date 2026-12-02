@@ -15,6 +15,11 @@ CONTACTS = (("VTREF", "SERVICE_VREF"), ("GND", "GND"), ("UPDI", "SERVICE_UPDI"))
 def has_centerline_path(signal, pads, start, end):
     """Follow explicit copper centers on shared rails, without assuming polygon connectivity."""
     graph = defaultdict(set)
+    endpoints = defaultdict(set)
+
+    def terminal(layer, point):
+        endpoints[layer].add(point)
+        return node(layer, point)
 
     def join(a, b):
         graph[a].add(b)
@@ -23,16 +28,23 @@ def has_centerline_path(signal, pads, start, end):
     for wire in signal.findall("wire"):
         layer = int(wire.attrib["layer"])
         if layer in LAYERS and float(wire.attrib["width"]) > 0:
-            join(node(layer, xy(wire, "1")), node(layer, xy(wire, "2")))
+            join(terminal(layer, xy(wire, "1")), terminal(layer, xy(wire, "2")))
     for via in signal.findall("via"):
         first, last = map(int, via.attrib["extent"].split("-"))
         for layer in LAYERS:
             if first <= layer <= last:
-                join(node(first, xy(via)), node(layer, xy(via)))
+                join(terminal(first, xy(via)), terminal(layer, xy(via)))
     for contact in signal.findall("contactref"):
         name = f"{contact.attrib['element']}.{contact.attrib['pad']}"
         land = pads[name]
-        join(name, node(land.layer, land.center))
+        center = node(land.layer, land.center)
+        if center not in graph:
+            # Fusion stores rotated land centers on a 1/320000 mm grid. Its
+            # transform can differ from the ideal center by one unit per axis.
+            for point in endpoints[land.layer]:
+                if all(abs(a - b) <= 1 / 320000 + 1e-12 for a, b in zip(point, land.center)):
+                    join(name, node(land.layer, point))
+        join(name, center)
     seen = {start}
     pending = [start]
     while pending:

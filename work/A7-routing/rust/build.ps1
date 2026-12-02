@@ -29,6 +29,8 @@ try {
     $undefined = & (Join-Path $AvrBin "avr-nm$binSuffix") -u $elf
     if ($LASTEXITCODE -or $undefined) { throw 'The firmware has unresolved symbols.' }
     $objcopy = Join-Path $AvrBin "avr-objcopy$binSuffix"
+    # Some Linux AVR binutils reject an architecture-free IHEX-to-binary copy.
+    $decoder = if ($IsLinux) { (Get-Command objcopy).Source } else { $objcopy }
     $scratch = New-Item -ItemType Directory -Force "target/check-$([guid]::NewGuid().ToString('N'))"
     $hex = Join-Path $scratch 'firmware.hex'
     $flash = Join-Path $scratch 'from-elf.bin'
@@ -37,7 +39,7 @@ try {
     if ($LASTEXITCODE) { throw 'Intel HEX generation failed.' }
     & $objcopy -O binary -j .text -j .rodata -j .data $elf $flash
     if ($LASTEXITCODE) { throw 'ELF flash extraction failed.' }
-    & $objcopy -I ihex -O binary $hex $decoded
+    & $decoder -I ihex -O binary $hex $decoded
     if ($LASTEXITCODE -or (Get-FileHash $flash).Hash -ne (Get-FileHash $decoded).Hash) {
         throw 'Intel HEX and the ELF flash image disagree.'
     }

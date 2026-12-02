@@ -66,16 +66,19 @@ function experiment(flash,wave,opts) {
     let recordedLow18=false, recordedLow33=false, lastGuards=3, last18=1023;
     let maxGap=0, lastWdr=null, unsafeReason=[], unsafeRises=0;
     const phaseEvents = {};
-    const v = (name,t=now()) => wave.value(name,t-origin);
+    let visible = false, shuntOn = Boolean(opts.indicator?.shunt);
+    let reapplyOrigin = Infinity, reapplyStart = Infinity;
+    const v = (name,t=now()) => t >= reapplyStart
+        ? opts.reapply.value(name, t - reapplyOrigin) : wave.value(name, t - origin);
     const operator = opts.operator && new CardOperator(opts.operator, {
-        schedule, now, ledOn: () => !!(outputB & 16), record: (...args) => record(...args),
-        revoke: () => { hostOff = false; record("host_withdraws_off", "P1 power-on command; rails held off in this control-fault stimulus"); },
+        schedule, now, ledOn: () => visible, record: (...args) => record(...args), revoke,
     });
     const record = (event,detail="",t=now()) => {
         trace.push([round(t),event,Number(hostOff),round(v("protected_v",t)),round(v("perst_n_v",t)),
-            round(v("refclk_enable_v",t)),round(v("card18_v",t)),round(v("card33_v",t)),Number(!!(outputB&16)),detail]);
+            round(v("refclk_enable_v",t)),round(v("card18_v",t)),round(v("card33_v",t)),Number(visible),detail]);
         if (operator) operator.events.push({
-            time_ms: round(t), event, detail, card: operator.card, led: !!(outputB & 16),
+            time_ms: round(t), event, detail, card: operator.card, led: visible,
+            pb4_high: Boolean(outputB & 16), q45_conducting: shuntOn,
             host_off: hostOff, mcu_voltage_v: round(v("protected_v", t)), reset_v: round(v("perst_n_v", t)),
             refclk_isolated: v("refclk_isolated", t) >= 0.5, card18_v: round(v("card18_v", t)),
             card33_v: round(v("card33_v", t)),
@@ -84,6 +87,35 @@ function experiment(flash,wave,opts) {
     function schedule(t,fn) {
         events.push({cycle:Math.round(t*MS), fn});
         events.sort((a,b)=>a.cycle-b.cycle);
+    }
+    function switchShunt(on, at) {
+        if (!opts.indicator?.shunt) return;
+        schedule(at + opts.indicator.shunt_settling_allowance_us / 1000, () => {
+            shuntOn = on;
+            record(on ? "indicator_shunted" : "indicator_released", "U42 RUN_OK drives Q45 across D11");
+            updateIndicator();
+        });
+    }
+    function revoke() {
+        hostOff = false;
+        record("host_withdraws_off", "Host clears the P1 slot power-off bit");
+        const hp = now() + opts.expanderDelay;
+        schedule(hp, () => {
+            if (opts.reapply) {
+                const reference = opts.reapply.crossing("host_power_on", .5, false);
+                assert(Number.isFinite(reference), "Missing expander power-on edge");
+                reapplyStart = hp;
+                reapplyOrigin = hp - reference;
+                for (const [rail, volts] of [["card33_v", 3], ["card18_v", 1.65]]) {
+                    const restored = opts.reapply.crossing(rail, volts, false);
+                    assert(restored > reference, "Reapplication must restore " + rail);
+                    schedule(reapplyOrigin + restored, () => record("analog_restored_" + rail));
+                }
+            }
+            record("slot_power_io_on", opts.reapply ? "Replay solved loaded-card reapplication" :
+                "Legacy R10 withdrawal fixture keeps the discharged rails fixed");
+            switchShunt(operator.card !== null, hp);
+        });
     }
     function startWave(eventTime) {
         const reference = opts.mode==="brownout" ? 5 : wave.crossing("host_power_on",0.5);
@@ -105,6 +137,7 @@ function experiment(flash,wave,opts) {
                 if(id==="bod") {
                     active=false; stopped=t;
                     outputB=0;
+                    updateIndicator();
                     record("mcu_reset_held","2.7V assumed BOD; stop instruction execution",t);
                 }
             });
@@ -128,7 +161,10 @@ function experiment(flash,wave,opts) {
                 hostOff=true; commandTime=decision;
                 record("host_slot_off","modeled host writes P1 Slot Control.PowerControllerControl",decision);
             });
-            schedule(hp,()=>record("slot_power_io_off","ngspice HP power transition",hp));
+            schedule(hp,()=>{
+                record("slot_power_io_off","ngspice HP power transition",hp);
+                switchShunt(false, hp);
+            });
         }
     }
     // Host PERST# is released and the card is initially powered and present.
@@ -151,7 +187,17 @@ function experiment(flash,wave,opts) {
             // Slow-bus test begins in service, after configuration.
             bus.extraLowPolls=opts.stretch;
         }
-        if ((x&16) && !(previous&16)) {
+        if ((x & 16) && !(previous & 16)) {
+            record("pb4_asserted");
+            updateIndicator();
+        }
+        return true;
+    };
+    function updateIndicator() {
+        const next = Boolean(outputB & 16) && !shuntOn && active;
+        if (visible === next) return;
+        visible = next;
+        if (visible) {
             indicated=now();
             const conditions = {
                 requested: requestTime!==null, host_commanded:hostOff, host_read_completed:offCompleted,
@@ -168,14 +214,16 @@ function experiment(flash,wave,opts) {
             unsafeReason.push(...bad);
             record("safe_led_rise",bad.length?"UNSAFE "+bad.join("+"):"externally checked conditions hold");
             operator?.sawLight();
+        } else {
+            record("safe_led_fall");
+            operator?.lostLight();
         }
-        return true;
-    };
+    }
     cpu.writeHooks[0x426]=x=>{
         const previous=outputB;outputB&=~x;
         if((previous&16)&&!(outputB&16)){
-            record("safe_led_fall");
-            operator?.lostLight();
+            record("pb4_cleared");
+            updateIndicator();
         }
         return true;
     };
@@ -270,8 +318,31 @@ const normalCases=[
     ["ack_loaded","loaded_eject","eject",0],["ack_fast","fast_eject","eject",0],
     ["ack_slow_i2c","clean_eject","eject",8],["brownout","brownout","brownout",0],
 ];
+function sweepPhases(flash, wave, config, first) {
+    const stepMs = config.stretch ? 1 : .5;
+    const offsets = [];
+    const observations = [];
+    let unsafe = 0;
+    for (let i = 0; i < 17; i++) {
+        const offset = i * stepMs;
+        const stats = i === 0 && first ? first :
+            experiment(flash, wave, {...config, hostDelay: config.hostDelay + offset}).stats;
+        if (stats.safe_led_ms !== null) offsets.push(offset);
+        unsafe += stats.unsafe_rises;
+        if (config.name === "earliest_hold_slow_i2c") {
+            observations.push({offset_ms: offset, host_delay_ms: stats.host_delay_ms,
+                host_off_ms: stats.host_off_ms, mcu_off_received_ms: stats.mcu_off_received_ms,
+                rail_witness_ms: stats.rail_witness_ms, safe_led_ms: stats.safe_led_ms,
+                extra_scl_low_polls: stats.extra_scl_low_polls, unsafe_rises: stats.unsafe_rises});
+        }
+    }
+    return {name: config.name, base_host_delay_ms: config.hostDelay, offset_step_ms: stepMs,
+        phases: 17, qualified: offsets.length, unsafe_rises: unsafe, qualifying_offsets_ms: offsets,
+        ...(observations.length ? {observations} : {})};
+}
 function replayCircuit(waveDir,outputDir,suite,flash) {
     const waves={};
+    const manifest=JSON.parse(fs.readFileSync(path.join(waveDir, "analog-manifest.json"), "utf8"));
     const cases=suite==="faults" ? faultCases : normalCases;
     const summary={format:1,firmware_full_flash_sha256:hash(flash),eeprom_sha256:hash(fs.readFileSync(EEPROM)),
         adc_timing_source:SOURCE,clock_hz:HZ,adc_vref_v:VREF,adc_voltage_divider:2,adc_sample_cycles:18,
@@ -285,23 +356,23 @@ function replayCircuit(waveDir,outputDir,suite,flash) {
     for(const [name,waveName,mode,stretch] of cases) {
         const wave=waves[waveName]??=new Wave(path.join(waveDir,waveName+".csv"));
         summary.waveform_sha256[waveName]=wave.sha256;
-        const config={name,wave:waveName,mode,stretch,hostDelay:64.25,expanderDelay:0.73};
+        const config={name,wave:waveName,mode,stretch,hostDelay:64.25,expanderDelay:0.73,indicator:manifest.indicator};
         const {trace,stats}=experiment(flash,wave,config);
         summary.cases.push(stats);
         fs.writeFileSync(path.join(outputDir,"cosim-"+name+".csv"),headings+trace.map(row=>row.join(",")).join("\n")+"\n");
         if(mode==="eject" && suite!=="faults") {
             // Vary the software command arrival relative to the independently
             // clocked ADC/I2C loop. Count every sampled phase, including misses.
-            const stepMs=stretch?1:0.5, phase=[];
-            for(let i=0;i<17;i++) {
-                const offset=i*stepMs;
-                const s=i===0?stats:experiment(flash,wave,{...config,hostDelay:config.hostDelay+offset}).stats;
-                phase.push({offset_ms:offset,safe:s.safe_led_ms!==null,unsafe:s.unsafe_rises});
-            }
-            summary.phase_sweep.push({name,base_host_delay_ms:config.hostDelay,offset_step_ms:stepMs,
-                phases:phase.length,qualified:phase.filter(r=>r.safe).length,unsafe_rises:phase.reduce((n,r)=>n+r.unsafe,0),
-                qualifying_offsets_ms:phase.filter(r=>r.safe).map(r=>r.offset_ms)});
+            summary.phase_sweep.push(sweepPhases(flash, wave, config, stats));
         }
+    }
+    if (suite !== "faults" && manifest.shutdown_template_sha256) {
+        const corner = new Wave(path.join(waveDir, "fast_grace.csv"));
+        assert.equal(corner.sha256, manifest.fast_grace?.sha256, "Stale early 3.3 V cutoff corner");
+        const config = {name: "earliest_hold_slow_i2c", mode: "eject", wave: "fast_grace", stretch: 8,
+            hostDelay: 64.25, expanderDelay: .73, indicator: manifest.indicator};
+        summary.fast_grace = {...sweepPhases(flash, corner, config), waveform_sha256: corner.sha256};
+        if (summary.fast_grace.qualified !== 17 || summary.fast_grace.unsafe_rises) process.exitCode = 1;
     }
     fs.writeFileSync(path.join(outputDir,"cosim-summary.json"),JSON.stringify(summary,null,2)+"\n");
     for(const s of summary.cases) console.log(s.name,s.verdict,s.safe_led_ms);

@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.field_update.field_image import APP_BASE, FLASH_END, read_region
 from tools.fusion_drc import drawing_fingerprint, parse_report
+from simulation.hardware.board_model import read_board
 
 
 FIRMWARE = ROOT / "work/A7-routing/rust/dist/tomori-a7-attiny1616.hex"
@@ -130,12 +131,15 @@ def checked_acceptance(path, board):
         raise ValueError("acceptance does not belong to the selected board")
     directory = path.parent
     flash_hash = hashlib.sha256(read_region(FIRMWARE, 0, FLASH_END)).hexdigest()
+    values, _ = read_board(board)
+    shutdown_hash = sha(TEMPLATE.with_name("r11_shutdown.cir")) if "R85" in values else None
     for subdir, wave_dir, cases in (("cosim", "waveforms", (*COMMANDS, "host_denied", "brownout")),
                                     ("fault-cosim", "fault-waveforms", ("buck_stuck_on", "switch33_stuck_on"))):
         summary = read_json(directory / subdir / "cosim-summary.json")
         manifest = read_json(directory / wave_dir / "analog-manifest.json")
         if (summary["firmware_full_flash_sha256"] != flash_hash or summary["eeprom_sha256"] != sha(EEPROM)
-                or manifest["template_sha256"] != sha(TEMPLATE)):
+                or manifest["template_sha256"] != sha(TEMPLATE)
+                or manifest.get("shutdown_template_sha256") != shutdown_hash):
             raise ValueError(f"{subdir}: firmware, EEPROM or analog template differs from tested input")
         if Counter(case["name"] for case in summary["cases"]) != Counter(cases):
             raise ValueError(f"{subdir}: missing or duplicate co-simulation case")

@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 
 from check_power import load_board
+from simulation.hardware.board_model import engineering
 
 
 def check_straps(board_path):
@@ -41,7 +42,7 @@ def check_straps(board_path):
 def check_clkreq_isolation(board_path):
     # DS43484 sections 3.4 and 12.1. An open-drain GPIO still sees the
     # external high level on its package ball while the driver is released.
-    _, pins = load_board(board_path)
+    parts, pins = load_board(board_path)
     connector = pins.get("J1.52")
     switch = pins.get("SWITCH_IF.E3")
     if not connector or not switch:
@@ -51,6 +52,17 @@ def check_clkreq_isolation(board_path):
                          "exceeds the 2.75 V digital-I/O absolute maximum")
     if any(sum(net == signal for net in pins.values()) < 2 for signal in (connector, switch)):
         raise ValueError("upstream CLKREQ# has a dangling connector-side or switch-side net")
+    # The source and body diode must face the 1.8 V side of this open-drain translator.
+    fet = parts.get("Q46")
+    if (fet is None or fet.get("value") != "DMG1012T-7" or fet.get("populate") == "no"
+            or pins.get("Q46.1") != "SW_1V8_AON"
+            or {pin for pin, net in pins.items() if net == connector} != {"J1.52", "Q46.3"}
+            or {pin for pin, net in pins.items() if net == switch} != {"SWITCH_IF.E3", "Q46.2", "R84.1"}):
+        raise ValueError("Q46 must translate both directions with its source on E3 and its drain on J1.52")
+    pull = parts.get("R84")
+    if (pull is None or pull.get("populate") == "no" or pins.get("R84.2") != "SW_1V8_AON"
+            or engineering(pull.get("value", "")) != 2200):
+        raise ValueError("R84 must pull the source of Q46 up to 1.8 V through 2.2 kΩ")
 
 
 if __name__ == "__main__":
