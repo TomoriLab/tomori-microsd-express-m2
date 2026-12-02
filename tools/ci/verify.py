@@ -30,7 +30,7 @@ def run(*args, **kwargs):
 def software():
     for crate in (FW, FW / "field-boot", CLI):
         run("cargo", "test", "--locked", "--manifest-path", crate / "Cargo.toml")
-    for directory in ("tools", "tools/ci", "tools/field_update", "tools/firmware_update"):
+    for directory in ("tools", "tools/ci", "tools/field_update", "tools/firmware_update", "simulation/hardware"):
         run(sys.executable, "-m", "unittest", "discover", "-v", "-s", directory)
     run("cargo", "build", "--release", "--locked", "--manifest-path", CLI / "Cargo.toml")
     exe = CLI / "target/release" / ("tomorisdctl.exe" if os.name == "nt" else "tomorisdctl")
@@ -91,6 +91,10 @@ def analog(output, board_path):
     print("Brownout rail crossings (ms):", brownout["rail18_low"], brownout["rail33_low"])
     run(sys.executable, "simulation/hardware/run.py", output / "fault-waveforms", "--suite", "faults", "--board", board_path)
     run("node", "simulation/hardware/firmware_cosim.cjs", output / "fault-waveforms", output / "fault-cosim", "faults")
+    operator = output / "operator"
+    run("node", "simulation/hardware/firmware_cosim.cjs", waves, operator, "operator",
+        "--fault-waves", output / "fault-waveforms")
+    run(sys.executable, "simulation/hardware/sequence_witness.py", output, "--output", operator / "witness-proposal.json")
 
 
 def main():

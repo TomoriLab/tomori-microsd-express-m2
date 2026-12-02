@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
+const { CardOperator, runOperatorSuite } = require("./operator.cjs");
 const { CPU, avrInstruction, SwitchBus, loadFlash, loadSwitch, cpuRegister } =
     require("../../work/A7-routing/rust/src/tests/watchdog_timing.cjs");
 
@@ -61,13 +62,24 @@ function experiment(flash,wave,opts) {
     let origin = Infinity, active = true, pressed = false, outputB = 0, dirC = 0;
     let linkTime=null, requestTime=null, commandTime=null, indicated=null, stopped=null, hostOff=false;
     let offSnapshot=false, offCompleted=false, firstOffRead=null, witness=null;
+    let presenceSnapshot=true;
     let recordedLow18=false, recordedLow33=false, lastGuards=3, last18=1023;
     let maxGap=0, lastWdr=null, unsafeReason=[], unsafeRises=0;
     const phaseEvents = {};
     const v = (name,t=now()) => wave.value(name,t-origin);
+    const operator = opts.operator && new CardOperator(opts.operator, {
+        schedule, now, ledOn: () => !!(outputB & 16), record: (...args) => record(...args),
+        revoke: () => { hostOff = false; record("host_withdraws_off", "P1 power-on command; rails held off in this control-fault stimulus"); },
+    });
     const record = (event,detail="",t=now()) => {
         trace.push([round(t),event,Number(hostOff),round(v("protected_v",t)),round(v("perst_n_v",t)),
             round(v("refclk_enable_v",t)),round(v("card18_v",t)),round(v("card33_v",t)),Number(!!(outputB&16)),detail]);
+        if (operator) operator.events.push({
+            time_ms: round(t), event, detail, card: operator.card, led: !!(outputB & 16),
+            host_off: hostOff, mcu_voltage_v: round(v("protected_v", t)), reset_v: round(v("perst_n_v", t)),
+            refclk_isolated: v("refclk_isolated", t) >= 0.5, card18_v: round(v("card18_v", t)),
+            card33_v: round(v("card33_v", t)),
+        });
     };
     function schedule(t,fn) {
         events.push({cycle:Math.round(t*MS), fn});
@@ -155,12 +167,16 @@ function experiment(flash,wave,opts) {
             if(bad.length) unsafeRises++;
             unsafeReason.push(...bad);
             record("safe_led_rise",bad.length?"UNSAFE "+bad.join("+"):"externally checked conditions hold");
+            operator?.sawLight();
         }
         return true;
     };
     cpu.writeHooks[0x426]=x=>{
         const previous=outputB;outputB&=~x;
-        if((previous&16)&&!(outputB&16))record("safe_led_fall");
+        if((previous&16)&&!(outputB&16)){
+            record("safe_led_fall");
+            operator?.lostLight();
+        }
         return true;
     };
     for(const [reg,add] of [[0x441,true],[0x442,false]]) cpu.writeHooks[reg]=x=>{
@@ -204,10 +220,13 @@ function experiment(flash,wave,opts) {
     cpu.onWatchdogReset=()=>{maxGap=Math.max(maxGap,cpu.cycles-lastWdr);lastWdr=cpu.cycles;};
     bus.beforeRead=(port,addr)=>{
         if(port===1 && addr===0x80) {
-            offSnapshot=hostOff;bus.regs.put(1,0x80,(1<<22)|(hostOff?1<<10:0));
+            offSnapshot=hostOff;
+            presenceSnapshot = !operator || operator.card !== null;
+            bus.regs.put(1,0x80,(presenceSnapshot?1<<22:0)|(hostOff?1<<10:0));
         }
     };
     bus.afterRead=(port,addr)=>{
+        if (operator && port===1 && addr===0x80) operator.slotRead(presenceSnapshot);
         if(port===1 && addr===0x80 && offSnapshot && !offCompleted) {
             offCompleted=true;firstOffRead=now();record("mcu_host_off_received","last byte received and STOP observed");
         }
@@ -229,7 +248,7 @@ function experiment(flash,wave,opts) {
     if (opts.mode==="eject") assert(firstOffRead!==null,"P1 OFF not received");
     if (!stopped) record("end","bounded observation",end);
     trace.sort((a,b)=>a[0]-b[0]);
-    return {trace, stats:{
+    return {trace, operator, stats:{
         name:opts.name,wave:opts.wave,host_delay_ms:opts.hostDelay,expander_delay_ms:opts.expanderDelay,
         extra_scl_low_polls:opts.stretch,link_ms:round(linkTime),attention_ms:round(requestTime),host_off_ms:round(commandTime),
         mcu_off_received_ms:round(firstOffRead),rail_witness_ms:round(witness),safe_led_ms:round(indicated),
@@ -242,48 +261,62 @@ function experiment(flash,wave,opts) {
     }};
 }
 
-const [waveDir,outputDir,suite] = process.argv.slice(2);
-if (!waveDir || !outputDir) throw Error("Expected arguments: <waveform directory> <output directory>");
-const flash=loadFlash(FW);
-const waves={};
-const cases=suite==="faults" ? [
+const faultCases=[
     ["buck_stuck_on","buck_stuck_on","eject",0],
     ["switch33_stuck_on","switch33_stuck_on","eject",0],
-] : [
+];
+const normalCases=[
     ["host_denied","clean_eject","deny",0],["ack_clean","clean_eject","eject",0],
     ["ack_loaded","loaded_eject","eject",0],["ack_fast","fast_eject","eject",0],
     ["ack_slow_i2c","clean_eject","eject",8],["brownout","brownout","brownout",0],
 ];
-const summary={format:1,firmware_full_flash_sha256:hash(flash),eeprom_sha256:hash(fs.readFileSync(EEPROM)),
-    adc_timing_source:SOURCE,clock_hz:HZ,adc_vref_v:VREF,adc_voltage_divider:2,adc_sample_cycles:18,
-    adc_conversion_cycles:29,adc_clock_divider:16,adc_discharge_boundary_v:VLOW,assumed_mcu_cutoff_v:BOD,
-    phase_definition:"Host decision follows the first actual PC2 attention falling edge. Host decision precedes physical HP expander output by modeled latency. No host OS or enumeration is emulated.",
-    power_boundary:"Initially energized operating point; simulation halts the CPU and floats GPIO at 2.7 V. The fixture's factory fuse profile disables BOD. Actual behavior during supply collapse is unverified.",
-    interpolation:"Linear interpolation between ngspice samples, steady endpoints held outside the CSV interval.",
-    waveform_sha256:{},cases:[],phase_sweep:[]};
-fs.mkdirSync(outputDir,{recursive:true});
-const headings="time_ms,event,host_power_off,mcu_v,perst_n_v,refclk_enable_v,card18_v,card33_v,safe_led,detail\n";
-for(const [name,waveName,mode,stretch] of cases) {
-    const wave=waves[waveName]??=new Wave(path.join(waveDir,waveName+".csv"));
-    summary.waveform_sha256[waveName]=wave.sha256;
-    const config={name,wave:waveName,mode,stretch,hostDelay:64.25,expanderDelay:0.73};
-    const {trace,stats}=experiment(flash,wave,config);
-    summary.cases.push(stats);
-    fs.writeFileSync(path.join(outputDir,"cosim-"+name+".csv"),headings+trace.map(row=>row.join(",")).join("\n")+"\n");
-    if(mode==="eject" && suite!=="faults") {
-        // Vary the software command arrival relative to the independently
-        // clocked ADC/I2C loop. Count every sampled phase, including misses.
-        const stepMs=stretch?1:0.5, phase=[];
-        for(let i=0;i<17;i++) {
-            const offset=i*stepMs;
-            const s=i===0?stats:experiment(flash,wave,{...config,hostDelay:config.hostDelay+offset}).stats;
-            phase.push({offset_ms:offset,safe:s.safe_led_ms!==null,unsafe:s.unsafe_rises});
+function replayCircuit(waveDir,outputDir,suite,flash) {
+    const waves={};
+    const cases=suite==="faults" ? faultCases : normalCases;
+    const summary={format:1,firmware_full_flash_sha256:hash(flash),eeprom_sha256:hash(fs.readFileSync(EEPROM)),
+        adc_timing_source:SOURCE,clock_hz:HZ,adc_vref_v:VREF,adc_voltage_divider:2,adc_sample_cycles:18,
+        adc_conversion_cycles:29,adc_clock_divider:16,adc_discharge_boundary_v:VLOW,assumed_mcu_cutoff_v:BOD,
+        phase_definition:"Host decision follows the first actual PC2 attention falling edge. Host decision precedes physical HP expander output by modeled latency. No host OS or enumeration is emulated.",
+        power_boundary:"Initially energized operating point; simulation halts the CPU and floats GPIO at 2.7 V. The fixture's factory fuse profile disables BOD. Actual behavior during supply collapse is unverified.",
+        interpolation:"Linear interpolation between ngspice samples, steady endpoints held outside the CSV interval.",
+        waveform_sha256:{},cases:[],phase_sweep:[]};
+    fs.mkdirSync(outputDir,{recursive:true});
+    const headings="time_ms,event,host_power_off,mcu_v,perst_n_v,refclk_enable_v,card18_v,card33_v,safe_led,detail\n";
+    for(const [name,waveName,mode,stretch] of cases) {
+        const wave=waves[waveName]??=new Wave(path.join(waveDir,waveName+".csv"));
+        summary.waveform_sha256[waveName]=wave.sha256;
+        const config={name,wave:waveName,mode,stretch,hostDelay:64.25,expanderDelay:0.73};
+        const {trace,stats}=experiment(flash,wave,config);
+        summary.cases.push(stats);
+        fs.writeFileSync(path.join(outputDir,"cosim-"+name+".csv"),headings+trace.map(row=>row.join(",")).join("\n")+"\n");
+        if(mode==="eject" && suite!=="faults") {
+            // Vary the software command arrival relative to the independently
+            // clocked ADC/I2C loop. Count every sampled phase, including misses.
+            const stepMs=stretch?1:0.5, phase=[];
+            for(let i=0;i<17;i++) {
+                const offset=i*stepMs;
+                const s=i===0?stats:experiment(flash,wave,{...config,hostDelay:config.hostDelay+offset}).stats;
+                phase.push({offset_ms:offset,safe:s.safe_led_ms!==null,unsafe:s.unsafe_rises});
+            }
+            summary.phase_sweep.push({name,base_host_delay_ms:config.hostDelay,offset_step_ms:stepMs,
+                phases:phase.length,qualified:phase.filter(r=>r.safe).length,unsafe_rises:phase.reduce((n,r)=>n+r.unsafe,0),
+                qualifying_offsets_ms:phase.filter(r=>r.safe).map(r=>r.offset_ms)});
         }
-        summary.phase_sweep.push({name,base_host_delay_ms:config.hostDelay,offset_step_ms:stepMs,
-            phases:phase.length,qualified:phase.filter(r=>r.safe).length,unsafe_rises:phase.reduce((n,r)=>n+r.unsafe,0),
-            qualifying_offsets_ms:phase.filter(r=>r.safe).map(r=>r.offset_ms)});
     }
+    fs.writeFileSync(path.join(outputDir,"cosim-summary.json"),JSON.stringify(summary,null,2)+"\n");
+    for(const s of summary.cases) console.log(s.name,s.verdict,s.safe_led_ms);
+    if(summary.cases.some(s=>s.unsafe_rises)||summary.phase_sweep.some(s=>s.unsafe_rises)) process.exitCode=1;
 }
-fs.writeFileSync(path.join(outputDir,"cosim-summary.json"),JSON.stringify(summary,null,2)+"\n");
-for(const s of summary.cases) console.log(s.name,s.verdict,s.safe_led_ms);
-if(summary.cases.some(s=>s.unsafe_rises)||summary.phase_sweep.some(s=>s.unsafe_rises)) process.exitCode=1;
+
+const [waveDir,outputDir,suite,...options] = process.argv.slice(2);
+if (!waveDir || !outputDir) throw Error("Expected arguments: <waveform directory> <output directory>");
+const flash=loadFlash(FW);
+if (suite === "operator") {
+    runOperatorSuite(waveDir, outputDir, options, {
+        Wave, experiment, flash, normalCases, faultCases, flashHash: hash(flash),
+        eepromHash: hash(fs.readFileSync(EEPROM)), lowVoltage: VLOW, brownoutVoltage: BOD,
+    });
+} else {
+    if (suite && suite !== "faults") throw Error("Unknown co-simulation suite: " + suite);
+    replayCircuit(waveDir,outputDir,suite,flash);
+}

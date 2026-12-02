@@ -13,6 +13,7 @@ from check_board import check as check_board
 from check_mechanical import check as check_mechanical
 from check_pcie import check as check_pcie
 from check_power import check as check_power
+from check_operator import REQUIREMENTS as OPERATOR_REQUIREMENTS
 from check_service_port import check as check_service_port
 from circuit_acceptance import evaluate, read_json, sha
 
@@ -45,6 +46,7 @@ ACCEPTANCE = {
     "sim.collapse.safe": ("simulation", "input collapse: withhold SAFE"),
 }
 FAULTS = ("host_keeps_power", "reset_only", "clock_only", "power_only", "buck_stuck_on", "switch33_stuck_on")
+ACCEPTANCE.update({key: ("simulation", title) for key, title in OPERATOR_REQUIREMENTS.items()})
 COMMANDS = ("ack_clean", "ack_loaded", "ack_fast", "ack_slow_i2c")
 for fault in FAULTS:
     ACCEPTANCE[f"sim.fault.{fault}"] = ("simulation", fault)
@@ -257,7 +259,7 @@ def measure(acceptance, board, drc=None, bench=None, bench_sha256=None):
             record(key, "bench", title, "UNVERIFIED", "No qualified measurement for this requirement")
     grouped = {kind: counters([row for row in rows if row["kind"] == kind])
                for kind in sorted({row["kind"] for row in rows})}
-    return {"catalog_version": 1, "target_percent": 100, "board": board.name,
+    return {"catalog_version": 2, "target_percent": 100, "board": board.name,
             "board_sha256": sha(board), "acceptance_sha256": sha(acceptance), "bench_report_sha256": bench_sha256,
             "at_target": all(row["result"] == "PASS" for row in rows),
             "overall": counters(rows), "by_kind": grouped, "requirements": rows}

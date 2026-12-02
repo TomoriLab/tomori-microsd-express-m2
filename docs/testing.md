@@ -19,6 +19,14 @@ The functional acceptance job checks SAFE availability as well as premature indi
 
 Static acceptance additionally checks the PHY termination reference, switch operating/test-pin bias and the direct CLKREQ connection. A passing placement or DRC check cannot establish the electrical behavior of these pins. [Diodes DS43484, pin descriptions](https://www.diodes.com/datasheet/download/PI7C9X3G606GP.pdf#page=28)
 
+## User removal and reinsertion
+
+`python tools/ci/verify.py analog --board hardware/A7/Tomori-A7-R10.brd` also runs a simulated user against the compiled R10 firmware. The user waits for the visible SAFE output, checks that it has stayed lit for 250 ms, pulls the card, then inserts a replacement 300 ms later. The model changes card presence on the switch and records the MCU's actual I²C reads and LED writes. The replacement remains in an unpowered slot in this electrical model. The separate Linux/QEMU replay tests flushing the filesystem, slot power control, completed virtual removal and a second NVMe Identify. The two experiments use independent clocks. [Linux guest replay](../simulation/qemu/README.md)
+
+The circuit artifact includes `operator/operator-summary.json` and `operator/removal.png`. Each of the four normal loads or I²C timings has 17 command offsets. Additional trials exercise host denial, input collapse, either rail stuck on, and host withdrawal while the user is waiting. A separate challenge withdraws host OFF one millisecond before the planned pull. On R10 the user still observes SAFE and pulls before the LED falls. The rail model holds its final shutdown voltages, so this challenge measures stale permission only. The hardware requirements report records the failure.
+
+`operator/witness-proposal.json` evaluates an alternative that captures the order of the electrical transitions until firmware can read the host command. It reports availability of evidence during the sampled analog interval. The proposed latch has no connection on R10 and earns no credit in its hardware coverage.
+
 ## Coverage targets
 
 The software target is 100% of executable lines and branch outcomes for the Rust controller, bootloader and CLI, plus the Python field-update and service programs. Each Windows, macOS and Linux job measures its own native code. Its `at_target` gate requires all mapped product lines and branch outcomes to execute and every executable source expected on that host to have a map. The report lists missing outcomes and unexpected unmapped files. A single host leaves `at_product_target` null and lists the other operating systems and AVR under `product_targets_outside_report`. AVR instruction replay exercises target hardware paths but does not supply source-level branch counts.

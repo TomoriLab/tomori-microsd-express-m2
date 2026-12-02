@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 
 from check_power import check_phy_reference
+from check_operator import REQUIREMENTS as OPERATOR_REQUIREMENTS, assess as assess_operator
 from check_pinout import check_straps, check_clkreq_isolation
 
 LOW = 8 * 2 * 2.5 / 1024  # Conversion boundary used by the installed firmware.
@@ -137,6 +138,8 @@ def evaluate(directory, board):
     reverse_charge = sum((b["time_s"] - a["time_s"]) *
                          (max(0, -a["input_current_a"]) + max(0, -b["input_current_a"])) / 2
                          for a, b in zip(rows, rows[1:]))
+    for key, (verdict, evidence) in assess_operator(directory, sha(board), summary, fault_summary).items():
+        results.append({"requirement": OPERATOR_REQUIREMENTS[key], "result": verdict, "evidence": evidence})
     return {"board": board.name, "board_sha256": sha(board), "requirements": results,
             "brownout_model_reverse_charge_uC": reverse_charge * 1e6,
             "unverified": ["REFCLK off-state injected current and absolute eFuse reverse charge",
@@ -153,7 +156,7 @@ def main():
     for row in report["requirements"]:
         print(row["result"], row["requirement"], row["evidence"])
     print("UNVERIFIED", "; ".join(report["unverified"]))
-    return int(any(r["result"] == "FAIL" for r in report["requirements"]))
+    return int(any(r["result"] != "PASS" for r in report["requirements"]))
 
 
 if __name__ == "__main__":

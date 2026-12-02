@@ -74,6 +74,19 @@ def verify_adapter_listings(lines):
             raise RuntimeError(f"Wrong adapter, card model or unrelated-switch match at {state}: {data!r}")
 
 
+def host_off_evidence(lines):
+    """Require ordered observations from the guest before accepting a completed QMP unplug."""
+    phases = [dict(item.split("=", 1) for item in line.split()[1:])
+              for line in lines if line.startswith("SLOT phase=")]
+    if [phase["phase"] for phase in phases] != ["namespace_gone", "removed"]:
+        raise RuntimeError("missing ordered namespace disappearance and slot-off readback")
+    gone, off = phases
+    if (gone["bridge"] != off["bridge"] or gone["cap"] != off["cap"]
+            or off["sysfs_power"] != "0" or not int(off["ctl"], 16) & 0x400):
+        raise RuntimeError("guest has not confirmed power-off on the removal slot")
+    return {"bridge": off["bridge"], "slot_control": off["ctl"], "sysfs_power": 0}
+
+
 def run(args):
     with tempfile.TemporaryDirectory(prefix="a7-pcie-") as tmp:
         root = Path(tmp)
@@ -128,6 +141,8 @@ def run(args):
                 buf = b""
                 passed = False
                 removing = None
+                flushed = None
+                removal_start = 0
                 deadline = time.monotonic() + 145
                 while time.monotonic() < deadline:
                     if not selector.select(1):
@@ -142,11 +157,20 @@ def run(args):
                         if not line:
                             continue
                         emit(line)
-                        if line in ("A7-REMOVE A", "A7-REMOVE B"):
+                        if line in ("HOST-FLUSHED card=A", "HOST-FLUSHED card=B"):
+                            flushed = line[-1]
+                        elif line in ("A7-REMOVE A", "A7-REMOVE B"):
+                            if flushed != line[-1] or removing is not None:
+                                raise RuntimeError("removal requested without a fresh flush for this card")
+                            flushed = None
+                            removal_start = len(logs)
                             removing = cards[line[-1]]["id"]
                             monitor.command("device_del", id=removing)
                             emit(f"QMP device_del {removing} accepted")
                         elif line in ("A7-INSERT A", "A7-INSERT B"):
+                            if removing is None or removing == cards[line[-1]]["id"]:
+                                raise RuntimeError("unexpected replacement without a pending card swap")
+                            observed = host_off_evidence(logs[removal_start:])
                             # Require QEMU's completed unplug before creating a replacement on this slot.
                             for _ in range(50):
                                 monitor.command("query-status")
@@ -157,6 +181,11 @@ def run(args):
                             else:
                                 raise RuntimeError("guest slot never acknowledged endpoint removal")
                             emit(f"QMP DEVICE_DELETED {removing}")
+                            emit("HOST-REMOVAL-COMPLETE " + json.dumps({
+                                "card": removing, **observed, "qmp_event": "DEVICE_DELETED",
+                                "namespace_absent": True, "filesystem_flushed": True,
+                            }, sort_keys=True))
+                            removing = None
                             monitor.command("device_add", **cards[line[-1]])
                             emit(f"QMP device_add {cards[line[-1]]['id']} accepted")
                         elif line == "A7-PASS":

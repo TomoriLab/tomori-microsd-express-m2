@@ -25,7 +25,7 @@ class HardwareCoverage(unittest.TestCase):
         return sha(self.receipt)
 
     def test_fixed_catalog_includes_every_host_and_unmeasured_item(self):
-        self.assertEqual(len(set(DESIGN) | set(ACCEPTANCE) | set(BENCH)), 50)
+        self.assertEqual(len(set(DESIGN) | set(ACCEPTANCE) | set(BENCH)), 53)
         self.assertIn("cad.service-port", DESIGN)
         self.assertEqual(len(BENCH), 18)
         for host in ("linux", "macos", "windows"):

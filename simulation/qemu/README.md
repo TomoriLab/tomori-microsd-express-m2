@@ -14,6 +14,8 @@ Linux 게스트에서 두 카드를 차례로 교체하고, 카드가 빠진 동
 
 두 번 모두 QMP 제거 요청이 슬롯 1의 Attention Button 이벤트를 발생시켰다. Linux가 Slot Control의 Power Controller Control 비트를 설정해 슬롯을 껐고, QEMU가 실제 설정 레지스터 쓰기를 기록했다. 게스트는 슬롯 전원 0과 설정 비트 1을 모두 확인한 뒤 재삽입을 허용했다. 재삽입 때 슬롯 전원은 1, 설정 비트는 0이었다. 이 실행에서 PCIe Capability는 `0x90`, Slot Control은 `0xa8`이었다. [QEMU PCIe 슬롯 구현](https://github.com/qemu/qemu/blob/master/hw/pci/pcie.c)
 
+각 카드의 `HOST-FLUSHED`는 게스트가 파일시스템 동기화, 마운트 해제, 블록 버퍼 플러시를 마친 시점에 출력한다. 호스트 하네스는 NVMe 네임스페이스 소멸, 같은 슬롯의 전원 차단 레지스터와 sysfs 값, QEMU의 `DEVICE_DELETED` 이벤트를 확인한 뒤 `HOST-REMOVAL-COMPLETE` JSON을 기록하고 다음 카드를 연결한다. 커널에서 장치가 사라진 뒤에도 슬롯 전원이 잠시 켜져 있을 수 있다. 이 기록은 가상 PCIe 슬롯에서의 호스트 측 제거 완료를 나타낸다. 기판의 LED와 레일 방전은 별도 회로 시뮬레이션에서 관측하며 두 실험의 시간축은 독립적이다.
+
 ## Rust CLI가 확인한 장치
 
 실행 파일 `tomorisdctl`은 두 TI XIO3130 스위치가 연결된 실제 게스트 sysfs에서 `{"adapters":[]}`를 반환했다. 배포용 리눅스 백엔드는 Diodes 스위치와 A7 포트 구성을 요구한다. 게스트의 기본 `lspci` 출력에도 두 TI 브리지의 원래 이름과 ID가 남는다. [Linux 탐색 코드](../../tools/tomorisdctl/src/linux.rs)

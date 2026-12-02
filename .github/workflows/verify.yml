@@ -129,6 +129,10 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/a7-avr" --ignore-scripts --no-audit --no-fund avr8js@0.21.0
           echo "A7_AVR8JS=$RUNNER_TEMP/a7-avr/node_modules/avr8js" >> "$GITHUB_ENV"
       - run: python3 tools/ci/verify.py analog --board hardware/A7/Tomori-A7-R10.brd
+      - name: Plot simulated card exchange and late host withdrawal
+        run: |
+          python3 -m pip install --disable-pip-version-check --target "$RUNNER_TEMP/a7-plot" matplotlib==3.11.2
+          PYTHONPATH="$RUNNER_TEMP/a7-plot" python3 simulation/hardware/plot_operator.py outputs/ci/operator/operator-summary.json outputs/ci/operator/removal.png
       - name: Save waveforms and SAFE LED observations
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

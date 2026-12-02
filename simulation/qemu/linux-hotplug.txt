@@ -15,9 +15,9 @@ cd78752dd935ba71c676fc6cb1fd0b3d671c447bff33677caf4a20b2f32921d4  pool/main/n/nv
 1de883115b82a991b7b1b456177c4d4ab122d6ecc1db106d649cf0203cf04745  pool/main/libn/libnvme/libnvme1t64_1.13-2_amd64.deb
 0b11ad17be0300b63ad4eeb4c6450fed24d34b7b740f23e5363dcb29ee6d5eba  pool/main/k/keyutils/libkeyutils1_1.6.3-6_amd64.deb
 4fbd5fb4d54c626f05d68abf38a31533fbf1bf4a87068696abe041ee9c974fe0  pool/main/j/json-c/libjson-c5_0.18+ds-1_amd64.deb
-e3e9369f76d749520bdad9ae9806afd6bd18218c6835516fa9a5aab18a59e52a  tomorisdctl
-ddf0de9bada54ffc4e1b1c850d4fb9e89f3f2f5369c3b20ea063f9fd459b32bb  tomorisdctl-qemu
-8c81752b6108b28eb1ce1fbb6d9fa953d96fd1ad34c0bd4051cd2a56fc3f2d62  bios-256k.bin
+cf5ef34d90bf579d3b1345a397a319419b5922f334c2acc658a93565295f581b  tomorisdctl
+2e873e89b507c1fdb6fbdfea1007324a2d251aac26ae8c8421593045e6822af8  tomorisdctl-qemu
+fc6d2ea888862e6b26d53fb877ab712324726eb8f44eb6baf076c64a31f1c3fb  bios-256k.bin
 KERNEL 6.12.118+deb13-cloud-amd64
 DOWNSTREAM PCIe slot=1 address=0000:03:00
 SLOTCAP value=655483
@@ -44,18 +44,21 @@ QEMU-PORT path=/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0 li
 IDENTIFY slot=A mn='QEMU SD Express Alpha' serial='QEMU-SDX-FIXTURE-A' transport=pcie bytes=4096
 RUST-FIXTURE state=A {"adapters":[{"identification":"layout","location":"/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0","models":["QEMU SD Express Alpha"],"name":"Tomori microSD Express M.2"}]}
 SLOT phase=before bridge=0000:02:00.0 cap=0x90 ctl=0x03f1 power_off_bit=0 sysfs_power=1
-UNMOUNTED digest=aeb73d6e091d8f2c00b30a3f0b2ffbbc3d6412c46f031c279c2a464fd6442bc7
+WRITTEN card=A digest=aeb73d6e091d8f2c00b30a3f0b2ffbbc3d6412c46f031c279c2a464fd6442bc7
+HOST-FLUSHED card=A
 A7-REMOVE A
 QMP device_del cardA accepted
-SLOT phase=namespace_gone bridge=0000:02:00.0 cap=0x90 ctl=0x06f1 power_off_bit=1 sysfs_power=0
+SLOT phase=namespace_gone bridge=0000:02:00.0 cap=0x90 ctl=0x02f1 power_off_bit=0 sysfs_power=1
 SLOT phase=removed bridge=0000:02:00.0 cap=0x90 ctl=0x06f1 power_off_bit=1 sysfs_power=0
 RUST-FIXTURE state=empty {"adapters":[{"identification":"layout","location":"/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0","models":[],"name":"Tomori microSD Express M.2"}]}
 A7-INSERT B
 QMP DEVICE_DELETED cardA
+HOST-REMOVAL-COMPLETE {"bridge": "0000:02:00.0", "card": "cardA", "filesystem_flushed": true, "namespace_absent": true, "qmp_event": "DEVICE_DELETED", "slot_control": "0x06f1", "sysfs_power": 0}
 QMP device_add cardB accepted
 SLOT phase=reinserted bridge=0000:02:00.0 cap=0x90 ctl=0x01f1 power_off_bit=0 sysfs_power=1
 IDENTIFY slot=B mn='QEMU SD Express Beta' serial='QEMU-SDX-FIXTURE-B' transport=pcie bytes=4096
 RUST-FIXTURE state=B {"adapters":[{"identification":"layout","location":"/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0","models":["QEMU SD Express Beta"],"name":"Tomori microSD Express M.2"}]}
+HOST-FLUSHED card=B
 A7-REMOVE B
 QMP device_del cardB accepted
 SLOT phase=namespace_gone bridge=0000:02:00.0 cap=0x90 ctl=0x02f1 power_off_bit=0 sysfs_power=1
@@ -63,34 +66,35 @@ SLOT phase=removed bridge=0000:02:00.0 cap=0x90 ctl=0x06f1 power_off_bit=1 sysfs
 RUST-FIXTURE state=empty {"adapters":[{"identification":"layout","location":"/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0","models":[],"name":"Tomori microSD Express M.2"}]}
 A7-INSERT A
 QMP DEVICE_DELETED cardB
+HOST-REMOVAL-COMPLETE {"bridge": "0000:02:00.0", "card": "cardB", "filesystem_flushed": true, "namespace_absent": true, "qmp_event": "DEVICE_DELETED", "slot_control": "0x06f1", "sysfs_power": 0}
 QMP device_add cardA accepted
 SLOT phase=reinserted bridge=0000:02:00.0 cap=0x90 ctl=0x01f1 power_off_bit=0 sysfs_power=1
 IDENTIFY slot=A mn='QEMU SD Express Alpha' serial='QEMU-SDX-FIXTURE-A' transport=pcie bytes=4096
 RUST-FIXTURE state=A {"adapters":[{"identification":"layout","location":"/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0","models":["QEMU SD Express Alpha"],"name":"Tomori microSD Express M.2"}]}
 PERSISTENT digest=aeb73d6e091d8f2c00b30a3f0b2ffbbc3d6412c46f031c279c2a464fd6442bc7
-[    1.198257] pcieport 0000:00:01.0: pciehp: Slot #2 AttnBtn+ PwrCtrl+ MRL- AttnInd+ PwrInd+ HotPlug+ Surprise+ Interlock+ NoCompl- IbPresDis- LLActRep+
-[    1.203791] pcieport 0000:00:02.0: pciehp: Slot #4 AttnBtn+ PwrCtrl+ MRL- AttnInd+ PwrInd+ HotPlug+ Surprise+ Interlock+ NoCompl- IbPresDis- LLActRep+
-[    1.207405] pcieport 0000:02:00.0: pciehp: Slot #1 AttnBtn+ PwrCtrl+ MRL- AttnInd+ PwrInd+ HotPlug+ Surprise+ Interlock+ NoCompl- IbPresDis- LLActRep-
-[    1.210069] pcieport 0000:09:00.0: pciehp: Slot #5 AttnBtn+ PwrCtrl+ MRL- AttnInd+ PwrInd+ HotPlug+ Surprise+ Interlock+ NoCompl- IbPresDis- LLActRep-
-[    1.231244] nvme nvme0: pci function 0000:03:00.0
-[    1.250467] nvme nvme0: 2/0/0 default/read/poll queues
-[    1.254249] nvme nvme0: Ignoring bogus Namespace Identifiers
-[    2.128875] pcieport 0000:02:00.0: pciehp: Slot(1): Button press: will power off in 5 sec
-[    8.442506] pcieport 0000:02:00.0: pciehp: Slot(1): Button press: will power on in 5 sec
-[    8.442673] pcieport 0000:02:00.0: pciehp: Slot(1): Card present
-[    8.442694] pcieport 0000:02:00.0: pciehp: Slot(1): Link Up
-[    9.559032] nvme nvme0: pci function 0000:03:00.0
-[    9.563283] nvme nvme0: 2/0/0 default/read/poll queues
-[    9.565204] nvme nvme0: Ignoring bogus Namespace Identifiers
-[    9.737097] pcieport 0000:02:00.0: pciehp: Slot(1): Button press: will power off in 5 sec
-[   16.159187] pcieport 0000:02:00.0: pciehp: Slot(1): Button press: will power on in 5 sec
-[   16.159283] pcieport 0000:02:00.0: pciehp: Slot(1): Card present
-[   16.159293] pcieport 0000:02:00.0: pciehp: Slot(1): Link Up
-[   17.269446] nvme nvme0: pci function 0000:03:00.0
-[   17.274404] nvme nvme0: 2/0/0 default/read/poll queues
-[   17.276444] nvme nvme0: Ignoring bogus Namespace Identifiers
+[    1.240323] pcieport 0000:00:01.0: pciehp: Slot #2 AttnBtn+ PwrCtrl+ MRL- AttnInd+ PwrInd+ HotPlug+ Surprise+ Interlock+ NoCompl- IbPresDis- LLActRep+
+[    1.246928] pcieport 0000:00:02.0: pciehp: Slot #4 AttnBtn+ PwrCtrl+ MRL- AttnInd+ PwrInd+ HotPlug+ Surprise+ Interlock+ NoCompl- IbPresDis- LLActRep+
+[    1.250426] pcieport 0000:02:00.0: pciehp: Slot #1 AttnBtn+ PwrCtrl+ MRL- AttnInd+ PwrInd+ HotPlug+ Surprise+ Interlock+ NoCompl- IbPresDis- LLActRep-
+[    1.253104] pcieport 0000:09:00.0: pciehp: Slot #5 AttnBtn+ PwrCtrl+ MRL- AttnInd+ PwrInd+ HotPlug+ Surprise+ Interlock+ NoCompl- IbPresDis- LLActRep-
+[    1.278647] nvme nvme0: pci function 0000:03:00.0
+[    1.299264] nvme nvme0: 2/0/0 default/read/poll queues
+[    1.302972] nvme nvme0: Ignoring bogus Namespace Identifiers
+[    2.219468] pcieport 0000:02:00.0: pciehp: Slot(1): Button press: will power off in 5 sec
+[    8.466021] pcieport 0000:02:00.0: pciehp: Slot(1): Button press: will power on in 5 sec
+[    8.466164] pcieport 0000:02:00.0: pciehp: Slot(1): Card present
+[    8.466184] pcieport 0000:02:00.0: pciehp: Slot(1): Link Up
+[    9.598802] nvme nvme0: pci function 0000:03:00.0
+[    9.603913] nvme nvme0: 2/0/0 default/read/poll queues
+[    9.605727] nvme nvme0: Ignoring bogus Namespace Identifiers
+[    9.758685] pcieport 0000:02:00.0: pciehp: Slot(1): Button press: will power off in 5 sec
+[   16.196734] pcieport 0000:02:00.0: pciehp: Slot(1): Button press: will power on in 5 sec
+[   16.196875] pcieport 0000:02:00.0: pciehp: Slot(1): Card present
+[   16.196886] pcieport 0000:02:00.0: pciehp: Slot(1): Link Up
+[   17.310711] nvme nvme0: pci function 0000:03:00.0
+[   17.316070] nvme nvme0: 2/0/0 default/read/poll queues
+[   17.318603] nvme nvme0: Ignoring bogus Namespace Identifiers
 A7-PASS
-[   17.545908] reboot: Power down
+[   17.597805] reboot: Power down
 pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x13f1
 pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x2f1
 pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x6f1

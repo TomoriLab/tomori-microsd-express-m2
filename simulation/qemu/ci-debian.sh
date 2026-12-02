@@ -29,5 +29,6 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get install -y --no-install-recommends -t trixie-backports \
     'qemu-system-x86=1:11.1.3+ds-2~bpo13+1' 'seabios=1.17.0-1~bpo13+1' python3 e2fsprogs cpio gzip
 sh simulation/qemu/prepare.sh /cache
+python3 -m unittest discover -s simulation/qemu -p test_replay.py
 python3 simulation/qemu/replay.py /cache --bios /usr/share/seabios/bios-256k.bin \
     --log /cache/hotplug.txt --trace /cache/pci.trace

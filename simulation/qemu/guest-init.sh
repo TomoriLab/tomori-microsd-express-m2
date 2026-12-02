@@ -81,11 +81,12 @@ block="/dev/${disk##*/}"
 mount -t ext4 "$block" /mnt
 printf 'Tomori A7 QEMU removable media check\n' >/mnt/persist
 expect=$(sha256sum /mnt/persist | cut -d' ' -f1)
-sync
-umount /mnt
-blockdev --flushbufs "$block"
-echo "UNMOUNTED digest=$expect"
+echo "WRITTEN card=A digest=$expect"
 swap_card() {
+    sync
+    umount /mnt
+    blockdev --flushbufs "$block"
+    echo "HOST-FLUSHED card=$1"
     echo "A7-REMOVE $1"
     for i in $(seq 1 220); do [ -e "$disk/size" ] || break; sleep 0.1; done
     [ ! -e "$disk/size" ]
@@ -108,9 +109,6 @@ identify B 'QEMU SD Express Beta'
 mount -t ext4 "$block" /mnt
 [ ! -e /mnt/persist ]
 echo 'separate B medium' > /mnt/beta
-sync
-umount /mnt
-blockdev --flushbufs "$block"
 swap_card B A
 identify A 'QEMU SD Express Alpha'
 mount -t ext4 -o ro "$block" /mnt
