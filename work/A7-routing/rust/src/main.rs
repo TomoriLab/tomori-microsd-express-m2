@@ -4,7 +4,7 @@
 mod board;
 use board::Board;
 use tomori_a7::logic::{
-    configure, confirm_led, rail_discharged, Bus, EjectInputs, EjectState, LedIo, LinkThermal,
+    confirm_led, rail_discharged, Bus, EjectInputs, EjectState, LedIo, LinkThermal,
 };
 
 #[panic_handler]
@@ -27,7 +27,7 @@ pub extern "C" fn main() -> ! {
         board.good(false);
         board.fault(false);
         board.attention(false);
-        if !board.host_ready() || !configure(&mut board) || !board.host_ready() {
+        if !board.host_ready() || !board.configure_switch() || !board.host_ready() {
             unsafe { board::delay_1ms() };
             continue;
         }

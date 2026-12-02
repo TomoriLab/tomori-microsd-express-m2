@@ -1,6 +1,6 @@
 //! ATtiny1616 MMIO addresses from iotn1616.h. The main loop owns all peripherals.
 use core::ptr::{read_volatile, write_volatile};
-use tomori_a7::logic::{Bus, LedIo};
+use tomori_a7::logic::{configure, Bus, LedIo};
 
 extern "C" {
     pub fn watchdog_start();
@@ -45,7 +45,31 @@ fn pull_low(port: usize, bits: u8, low: bool) {
 
 pub struct Board;
 
+// A single switch transaction has bounded SCL waits. Feed only after its final
+// STOP has completed, so a stalled GPIO or unfinished transaction cannot feed.
+struct ConfigurationBus<'a>(&'a mut Board);
+
+impl Bus for ConfigurationBus<'_> {
+    fn read(&mut self, port: u8, addr: u16) -> Option<u32> {
+        let value = self.0.read(port, addr)?;
+        unsafe { feed_watchdog() };
+        Some(value)
+    }
+
+    fn write(&mut self, port: u8, addr: u16, value: u32) -> bool {
+        let complete = self.0.write(port, addr, value);
+        if complete {
+            unsafe { feed_watchdog() };
+        }
+        complete
+    }
+}
+
 impl Board {
+    pub fn configure_switch(&mut self) -> bool {
+        configure(&mut ConfigurationBus(self))
+    }
+
     pub fn init() -> Self {
         write_reg(PORTA + OUTCLR, SDA | SCL);
         write_reg(PORTB + OUTCLR, LINK | LED | POWER_GOOD);

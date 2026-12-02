@@ -1,6 +1,7 @@
 # Keep the existing local CAD workspace and vendor tool installations outside Git.
 /outputs/
 /work/*
+!/work/a7_configure_test.c
 !/work/A7-DRC-repair/
 /work/A7-DRC-repair/*
 !/work/A7-DRC-repair/A7-DRC-R6.brd
