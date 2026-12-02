@@ -25,11 +25,15 @@ python tools/firmware_update/updi.py field-restore --port "$PORT" --serial "$MCU
 
 ## 지그 연결
 
+R10은 앞면에 JDBG 포고 패드가 있다. 1번은 타깃 전압 감지(VTREF), 2번은 GND, 3번은 UPDI다. VTREF는 R79(10 kΩ)를 통해 연결된다. 정비 전원은 기판의 M.2 입력으로 공급한다. [R10 앞면 패드 위치](../../hardware/A7/service/Tomori-A7-R10-UPDI.png)
+
 조립 전에는 20핀 VQFN용 지그에서 MCU에 3.3 V를 공급한다. 프로그래머와 공통 GND를 연결하고 3.3 V 로직의 단선 serialUPDI를 PA0에 연결한다. 한 번에 전원 하나만 사용한다. 조립한 보드는 PC와 인클로저에서 분리하고 카드를 뺀 상태에서 서비스한다. 지그 전원을 끈 상태에서 프로브를 고정한 뒤 보드의 정상 M.2 입력을 통해 3.3 V를 공급한다. 프로그래머의 타깃 전원 출력은 분리한다. UPDI 접속 시 제어기가 리셋되어 동작 중인 슬롯에 영향을 줄 수 있다. [Microchip UPDI 연결](https://onlinedocs.microchip.com/oxy/GUID-DDB0017E-84E3-4E77-AAE9-7AC4290E5E8B-en-US-4/GUID-4D88049D-94FD-427B-8C9B-FF741FEA685B_2.html) · [AVRDUDE SerialUPDI 회로](https://avrdudes.github.io/avrdude/8.1/avrdude_23.html)
 
 R9에는 UPDI 커넥터나 테스트 패드가 없다. 후면 U40의 19번 납땜 랜드는 0.40 mm 피치이며 공칭 패키지 밖의 구리 면적은 약 0.20 × 0.40 mm다. 조립 후 현미경 프로브 접촉 가능 여부는 솔더 필릿, 마스크, 실장 위치에 따라 달라진다. 조립된 실물에서의 접촉과 기록은 미검증이다. [후면 위치도](../../hardware/A7/service/Tomori-A7-R9-UPDI.png) · [Microchip 패키지 도면](https://ww1.microchip.com/downloads/en/DeviceDoc/20L_VQFN_3x3x0_9mm_REB_C04-21380a.pdf)
 
 ## 확인, 기록 및 복구
+
+기존 단일 앱 보드의 `program`과 `recover`에는 정비 기록의 해시와 일치하는 [R9 고정 이미지](images/r9-standalone.hex)를 사용한다. 현장용 부트로더 보드 복구에는 기기별로 인증한 백업을 사용한다.
 
 저장소 루트에서 Python 3와 AVRDUDE 8.1을 사용한다. 아래 PowerShell에서 COM7을 지그의 실제 포트로 바꾼다. Linux와 macOS는 `/dev/tty…` 또는 `/dev/cu.…` 포트를 사용할 수 있다. `--avrdude`를 지정할 때는 하위 명령 앞에 둔다.
 

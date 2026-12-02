@@ -1,5 +1,7 @@
 """Check nominal R9 board-edge, mating-contact and user-interface geometry in mm."""
 from collections import Counter
+from decimal import Decimal
+from hashlib import sha256
 import math
 from pathlib import Path
 import sys
@@ -12,6 +14,12 @@ OUTLINE = ((0, 80), (0, 4), (1.075, 4), (1.075, 0), (4.275, 0),
            (20.925, 4), (22, 4), (22, 80), (12.75, 80), (9.25, 80))
 ARC_STARTS = {(4.275, 3.4), (12.75, 80)}
 MOUNT_KEEPOUT = (7.5, 76.5, 14.5, 79.99)
+# Fusion 2707.1.23 re-tessellates the unchanged R9 mounting mask on export.
+# These are all straight contour segments of the R9 source and its native export.
+MOUNT_MASK_CONTOURS = {
+    "7487d5c77458ac667b97a6cb0c7cec0e8d820a56c20a1fd726517448760aafa1",
+    "c4da2d978d9647af6b59c46ecd64783b76e41769412c5bc73dae44b1faf11e58",
+}
 FINGERS = set(range(1, 59)) | set(range(67, 76))
 SOCKET_ZONES = {(-6, .45, 6, 1.35), (-6.75, 1.35, 6.75, 4.15),
                 (-6, 4.15, 6, 6.85), (-6.75, 6.85, 6.75, 11.35),
@@ -24,6 +32,18 @@ def values(node, *attributes):
 
 def edge(start, end, sweep):
     return (start, end, sweep) if start < end else (end, start, -sweep)
+
+
+def mount_mask_contour(polygon):
+    vertices = polygon.findall("vertex")
+    if (float(polygon.attrib["width"]) != .1 or polygon.get("pour", "solid") != "solid"
+            or any(float(v.get("curve", "0")) != 0 for v in vertices)):
+        raise ValueError("mounting-notch mask stroke, fill or curve changed")
+    points = [(Decimal(v.attrib["x"]), Decimal(v.attrib["y"])) for v in vertices]
+    # Rotation of the first vertex and traversal direction leave the mask unchanged.
+    segments = sorted(tuple(sorted((a, b))) for a, b in zip(points, points[1:] + points[:1]))
+    canonical = ";".join(",".join(format(n.normalize(), "f") for n in (*a, *b)) for a, b in segments)
+    return sha256(canonical.encode("ascii")).hexdigest()
 
 
 def check_outline(board):
@@ -54,16 +74,15 @@ def check_outline(board):
             if not points:
                 continue
             xs, ys = zip(*points)
-            if (min(xs), min(ys), max(xs), max(ys)) == (8.37, 77.37, 13.63, 79.65):
-                vertices = polygon.findall("vertex")
-                matches.append((polygon.get("width"), Counter(
-                    edge(point, points[(i + 1) % len(points)], float(vertices[i].get("curve", "0")))
-                    for i, point in enumerate(points))))
+            if min(xs) >= x1 and max(xs) <= x2 and min(ys) >= y1 and max(ys) <= y2:
+                matches.append(mount_mask_contour(polygon))
         if len(matches) != 1:
             raise ValueError(f"mounting-notch solder-mask aperture missing or displaced on layer {layer}")
         apertures.append(matches[0])
     if apertures[0] != apertures[1]:
         raise ValueError("front and rear mounting-notch mask apertures do not align")
+    if apertures[0] not in MOUNT_MASK_CONTOURS:
+        raise ValueError("mounting-notch mask contour differs from the R9 design and its native export")
 
 
 def footprint(board, ref, package):

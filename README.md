@@ -10,6 +10,8 @@ PCIe 장치 목록에는 PI7C9X3G606GP 브리지와 카드의 NVMe 컨트롤러�
 
 ## 하드웨어
 
+R10은 앞면에 전압 감지·접지·UPDI 포고 패드를 추가하고 스위치의 PHY 기준 저항을 배선했다. Fusion 2707.1.23에서 이 보드를 검사한 결과 오류·경고·미배선은 각각 0개다. 회로 시뮬레이션에는 제거 완료 LED가 켜지지 않는 타이밍과 입력 급락 시 카드 레일 방전 순서 역전이 남아 있어 제작 승인은 보류한다. [R10 보드](hardware/A7/Tomori-A7-R10.brd) · [회로도](hardware/A7/Tomori-A7-R10.sch) · [Fusion DRC 기록](hardware/A7/Tomori-A7-R10.drc.tsv) · [서비스 패드 위치](hardware/A7/service/Tomori-A7-R10-UPDI.png)
+
 Fusion Electronics에서 [R9 보드](hardware/A7/Tomori-A7-R9.brd)와 [R9 회로도](hardware/A7/Tomori-A7-R9.sch)를 같은 폴더에 두고 엽니다. 부품 157개와 넷에 할당한 단자 593개가 일치합니다. [실장 전·후 앞뒷면 PNG](hardware/A7/previews/)는 동일한 보드에서 생성했습니다.
 
 | Fusion 전체 DRC | 오류 합계 | 그중 미배선 | 경고 |
@@ -17,6 +19,7 @@ Fusion Electronics에서 [R9 보드](hardware/A7/Tomori-A7-R9.brd)와 [R9 회로
 | [R6 기준 설계](work/A7-DRC-repair/R6-results.tsv) | 43 | 28 | 94 |
 | [R7 중간 검토본](hardware/A7/Tomori-A7-R7.drc.tsv) | 10 | 2 | 102 |
 | [R9 배선 검토본](hardware/A7/Tomori-A7-R9.drc.tsv) | 0 | 0 | 0 |
+| [R10 서비스 포트 검토본](hardware/A7/Tomori-A7-R10.drc.tsv) | 0 | 0 | 0 |
 
 R7의 나머지 오류 8개는 카드 소켓의 비아 금지 영역에서 발생했습니다. 경고 102개는 와이어 스텁입니다.
 
@@ -61,6 +64,8 @@ node work/A7-routing/rust/src/tests/watchdog_timing.cjs work/A7-routing/rust/dis
 ```
 
 ## 호스트 및 전원 시뮬레이션
+
+CLI의 업데이트 패키지 형식은 [package.rs](tools/tomorisdctl/src/firmware/package.rs)에서 검증한다. 실제 Linux 장치와 [파일 기반 EEPROM 모델](tools/tomorisdctl/src/firmware/image.rs)은 같은 [기록·재판독 절차](tools/tomorisdctl/src/firmware.rs)를 사용한다. 전원 시뮬레이션은 [기판에서 읽은 회로와 부품값](simulation/hardware/board_model.py)에 [부하·고장 조건](simulation/hardware/scenarios.py)을 적용한다. 실험은 `python simulation/hardware/run.py`로 실행한다.
 
 [Linux/QEMU 실험](simulation/qemu/README.md)에서 사용이 끝난 파일시스템을 마운트 해제한 뒤 버튼 이벤트, 슬롯 전원 차단 명령, 재삽입 및 데이터 해시 일치를 확인했습니다. [어댑터 제품명 검토](docs/pci-device-name.md)는 세 운영체제에서 표시할 수 있는 이름과 Linux 게스트에서 재현한 범위를 설명합니다.
 

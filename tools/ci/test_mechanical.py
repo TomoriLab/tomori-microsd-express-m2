@@ -6,7 +6,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
-from check_mechanical import check
+from check_mechanical import check, check_outline
 
 
 BOARD = Path(__file__).resolve().parents[2] / "hardware/A7/Tomori-A7-R9.brd"
@@ -29,6 +29,25 @@ class MechanicalChecks(unittest.TestCase):
         with redirect_stdout(report):
             check(BOARD)
         self.assertIn("67 contacts and front interfaces verified", report.getvalue())
+
+    def test_native_mount_mask_and_matched_two_sided_edits(self):
+        native = BOARD.with_name("Tomori-A7-R10.brd")
+        for source in (BOARD, native):
+            board = ET.parse(source).find(".//board")
+            check_outline(board)
+            for layer in ("29", "30"):
+                polygon = board.find(f"plain/polygon[@layer='{layer}']")
+                vertex = polygon.findall("vertex")[7]
+                vertex.set("x", str(float(vertex.get("x")) + .001))
+            with self.subTest(source=source.name), self.assertRaisesRegex(ValueError, "mask contour differs"):
+                check_outline(board)
+
+    def test_mask_stroke_fill_and_curvature(self):
+        for tag, attr in (("polygon", {"width": "0.11"}), ("polygon", {"pour": "hatch"}),
+                          ("vertex", {"curve": "1"})):
+            feature = ".//board/plain/polygon[@layer='29']" + ("/vertex" if tag == "vertex" else "")
+            with self.subTest(attr=attr):
+                self.reject_change(feature, attr, "mask stroke, fill or curve")
 
     def test_rejects_inverted_m_key_and_displaced_mount(self):
         for x in ("4.275", "12.75"):

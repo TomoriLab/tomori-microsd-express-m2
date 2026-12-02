@@ -221,7 +221,8 @@ class View:
     def assemble(self):
         for e in self.elements:
             rot=e.get("rot","R0");nm=e.get("package");ref=e.get("name")
-            if nm=="MKEY" or ("M" in rot)!=self.back:
+            # Edge fingers and unpopulated service lands have no package body or solder.
+            if nm in ("MKEY", "SERVICE_POGO_3X_2P50") or e.get("populate") == "no" or ("M" in rot)!=self.back:
                 continue
             pkg=self.packages[e.get("library"),nm]
             xf=transform(f(e,"x"),f(e,"y"),rot)

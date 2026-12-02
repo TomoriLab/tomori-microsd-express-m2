@@ -84,6 +84,7 @@ jobs:
           persist-credentials: false
       - run: python3 tools/ci/verify.py board
       - run: python3 tools/ci/verify.py board --board hardware/A7/Tomori-A7-R10.brd
+      - run: python3 tools/ci/check_service_port.py hardware/A7/Tomori-A7-R10.brd
 
   avr:
     name: AVR build, watchdog and update recovery
