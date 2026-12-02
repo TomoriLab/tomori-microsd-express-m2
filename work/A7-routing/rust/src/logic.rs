@@ -203,9 +203,36 @@ pub struct LinkThermal {
     hot: u8,
     cool: u8,
     previous: u8,
-    expected: u8,
-    wait: u8,
-    failed: bool,
+    pending: Option<SpeedChange>,
+    inhibited: u8,
+}
+
+#[derive(Clone, Copy)]
+struct SpeedChange {
+    from: u8,
+    to: u8,
+    target_writes: u8,
+    retrains: u8,
+    delay: u8,
+    acknowledged: bool,
+    verified: bool,
+}
+
+const SETTLE_POLLS: u8 = 8;
+const MAX_ATTEMPTS: u8 = 2;
+
+impl SpeedChange {
+    fn new(from: u8, to: u8) -> Self {
+        Self {
+            from,
+            to,
+            target_writes: 0,
+            retrains: 0,
+            delay: 0,
+            acknowledged: false,
+            verified: false,
+        }
+    }
 }
 
 fn active_link(bus: &mut impl Bus) -> Option<u32> {
@@ -213,17 +240,105 @@ fn active_link(bus: &mut impl Bus) -> Option<u32> {
         .filter(|v| *v != u32::MAX && v & (1 << 29) != 0 && v & ((1 << 27) | 0x10) == 0)
 }
 
-/// Writes only the control half. The status half contains write-one-to-clear bits.
-fn write_target(bus: &mut impl Bus, old: u32, target: u8) -> bool {
-    let value = (old & 0xfff0) | u32::from(target);
-    bus.write(1, 0x98, value) && matches!(bus.read(1, 0x98), Some(v) if v & 0xffff == value)
+fn link_control2(bus: &mut impl Bus) -> Option<u32> {
+    bus.read(1, 0x98).filter(|&v| v != u32::MAX)
+}
+
+// The upper halves of these registers contain status, including W1C bits.
+fn target_value(control: u32, speed: u8) -> u32 {
+    (control & 0xfff0) | u32::from(speed)
 }
 
 impl LinkThermal {
-    pub fn poll(&mut self, bus: &mut impl Bus) {
-        if self.failed {
-            return;
+    fn advance(&mut self, bus: &mut impl Bus, speed: u8, change: &mut SpeedChange) -> bool {
+        let Some(ctl) = link_control2(bus) else {
+            return false;
+        };
+        let target = (ctl & 15) as u8;
+        // A completed write followed by a different target may be host policy.
+        // Never reclaim that target or assert a retrain on the host's behalf.
+        if ctl & 0x10 != 0
+            || (target != change.from && target != change.to)
+            || (target == change.from && (change.acknowledged || change.verified))
+            || (target == change.to && change.target_writes == 0)
+        {
+            self.previous = 0;
+            self.inhibited = change.to;
+            return true;
         }
+
+        if target == change.from {
+            // A missing ACK may precede or follow an applied write. Only retry
+            // after observing the old setting and allowing the link to settle.
+            if change.delay != 0 {
+                change.delay -= 1;
+                return false;
+            }
+            if change.target_writes == MAX_ATTEMPTS {
+                self.inhibited = change.to;
+                return true;
+            }
+            if (change.to == 2 && self.hot != 2) || (change.to == 3 && self.cool != 32) {
+                return true;
+            }
+            change.target_writes += 1;
+            let value = target_value(ctl, change.to);
+            change.acknowledged = bus.write(1, 0x98, value);
+            change.delay = SETTLE_POLLS;
+            if !matches!(link_control2(bus), Some(v) if v & 0xffff == value) {
+                return false;
+            }
+        }
+
+        if !change.verified {
+            change.verified = true;
+            change.delay = 0;
+            self.previous = if change.to == 2 { change.from } else { 0 };
+        }
+        if speed == change.to {
+            return true;
+        }
+        if speed != change.from {
+            // The negotiated link is already at a different operating point.
+            // In particular, thermal throttling must never retrain Gen1 up to Gen2.
+            self.inhibited = change.to;
+            return true;
+        }
+        if change.delay != 0 {
+            change.delay -= 1;
+            return false;
+        }
+        if change.retrains == MAX_ATTEMPTS {
+            self.inhibited = change.to;
+            return true;
+        }
+        // Do not retrain following a qualified reversal of thermal demand.
+        if (change.to == 2 && self.cool == 32) || (change.to == 3 && self.hot == 2) {
+            return true;
+        }
+        let Some(link) = active_link(bus) else {
+            return false;
+        };
+        if ((link >> 16) & 15) as u8 != change.from {
+            return false;
+        }
+        let Some(latest) = link_control2(bus) else {
+            return false;
+        };
+        if latest & 0x1f != u32::from(change.to) {
+            self.previous = 0;
+            self.inhibited = change.to;
+            return true;
+        }
+        change.retrains += 1;
+        change.delay = SETTLE_POLLS;
+        // Loss of the ACK does not establish that the retrain was rejected.
+        // Observe speed/target first, then permit at most one spaced retry.
+        bus.write(1, 0x78, (link & 0xffff) | 0x20);
+        false
+    }
+
+    pub fn poll(&mut self, bus: &mut impl Bus) {
         let sample = bus
             .read(0, 0x53c)
             .filter(|v| v & SENSOR_ERRORS == 0)
@@ -234,60 +349,54 @@ impl LinkThermal {
             return;
         };
         let speed = ((link >> 16) & 15) as u8;
-        if self.expected != 0 {
-            if speed == self.expected {
-                self.expected = 0;
-                self.wait = 0;
-            } else {
-                self.wait += 1;
-                self.failed = self.wait >= 8;
-            }
-            return;
-        }
         if sensor & 7 != 0 {
             self.cool = 0;
             self.hot = (self.hot + 1).min(2);
+            if self.hot == 2 && self.inhibited == 3 {
+                self.inhibited = 0;
+            }
         } else {
             self.hot = 0;
             self.cool = (self.cool + 1).min(32);
+            if self.cool == 32 && self.inhibited == 2 {
+                self.inhibited = 0;
+            }
         }
-        let reduce = self.hot == 2 && self.previous == 0 && speed == 3;
-        let restore = self.cool == 32 && self.previous != 0 && speed == 2;
-        if !reduce && !restore {
+        let change = if let Some(change) = self.pending {
+            change
+        } else if self.hot == 2 && self.previous == 0 && self.inhibited != 2 && speed == 3 {
+            SpeedChange::new(3, 2)
+        } else if self.cool == 32
+            && self.previous == 3
+            && self.inhibited != 3
+            && (speed == 2 || speed == 3)
+        {
+            // If the link never left Gen3, restore just the owned target.
+            SpeedChange::new(2, 3)
+        } else {
             return;
-        }
-        let Some(ctl) = bus.read(1, 0x98) else { return };
-        if ctl == u32::MAX || ctl & 0x10 != 0 || ctl & 15 != u32::from(speed) {
-            return;
-        }
-        let target = if reduce { 2 } else { self.previous };
-        if reduce {
-            self.previous = speed;
-        }
-        if !write_target(bus, ctl, target) {
-            self.failed = true;
-            return;
-        }
-        if !matches!(active_link(bus), Some(v) if bus.write(1, 0x78, (v & 0xffff) | 0x20)) {
-            self.failed = true;
-            return;
-        }
-        if restore {
-            self.previous = 0;
-        }
-        self.expected = target;
+        };
+        let mut change = change;
+        let done = self.advance(bus, speed, &mut change);
+        self.pending = if done { None } else { Some(change) };
     }
 
     /// Called by the application only for an empty, discharged slot.
     pub fn empty_slot(&mut self, bus: &mut impl Bus) {
-        if self.previous != 0 {
-            let Some(ctl) = bus.read(1, 0x98).filter(|v| *v != u32::MAX) else {
+        let may_have_installed_gen2 = self.previous == 3
+            || matches!(self.pending, Some(c) if c.to == 2 && c.target_writes != 0);
+        if may_have_installed_gen2 {
+            let Some(ctl) = link_control2(bus) else {
                 return;
             };
-            if ctl & 15 == 2 {
+            if ctl & 0x1f == 2 {
                 let mask = SLOT_PRESENT | SLOT_POWER_OFF;
-                if !matches!(bus.read(1, 0x80), Some(v) if v & mask == SLOT_POWER_OFF)
-                    || !write_target(bus, ctl, self.previous)
+                if !matches!(bus.read(1, 0x80), Some(v) if v & mask == SLOT_POWER_OFF) {
+                    return;
+                }
+                let value = target_value(ctl, 3);
+                if !bus.write(1, 0x98, value)
+                    || !matches!(link_control2(bus), Some(v) if v & 0xffff == value)
                 {
                     return;
                 }
@@ -646,6 +755,111 @@ mod tests {
     }
 
     #[test]
+    fn a_transient_bus_failure_does_not_disable_thermal_control_for_the_card() {
+        for at in 1..=10 {
+            let mut s = LinkThermal::default();
+            let mut b = TestBus::thermal();
+            b.fail_at = at;
+            for _ in 0..24 {
+                s.poll(&mut b);
+                if b.writes.iter().any(|&(_, addr, _)| addr == 0x78) {
+                    *b.get(1, 0x78) = (1 << 29) | (2 << 16);
+                }
+            }
+            assert_eq!(*b.get(1, 0x98) & 15, 2, "fault at access {at}");
+            assert_eq!((*b.get(1, 0x78) >> 16) & 15, 2, "fault at access {at}");
+        }
+    }
+
+    #[test]
+    fn ambiguous_ack_and_host_override_during_retrain_recovery() {
+        struct LostAck {
+            bus: TestBus,
+            addr: u16,
+            injected: bool,
+        }
+        impl Bus for LostAck {
+            fn read(&mut self, p: u8, a: u16) -> Option<u32> {
+                self.bus.read(p, a)
+            }
+            fn write(&mut self, p: u8, a: u16, v: u32) -> bool {
+                let ok = self.bus.write(p, a, v);
+                if a == self.addr && !self.injected {
+                    self.injected = true;
+                    false
+                } else {
+                    ok
+                }
+            }
+        }
+        for addr in [0x98, 0x78] {
+            let mut b = LostAck {
+                bus: TestBus::thermal(),
+                addr,
+                injected: false,
+            };
+            let mut s = LinkThermal::default();
+            s.poll(&mut b);
+            s.poll(&mut b);
+            assert!(b.injected);
+            *b.bus.get(1, 0x78) = (1 << 29) | (2 << 16);
+            for _ in 0..40 {
+                s.poll(&mut b);
+            }
+            assert_eq!(b.bus.writes, [(1, 0x98, 2), (1, 0x78, 0x20)]);
+        }
+        for policy in [1, 3, 0x12] {
+            let mut b = TestBus::thermal();
+            let mut s = LinkThermal::default();
+            s.poll(&mut b);
+            s.poll(&mut b);
+            *b.get(1, 0x98) = policy;
+            for _ in 0..100 {
+                s.poll(&mut b);
+            }
+            *b.get(0, 0x53c) = 0;
+            for _ in 0..40 {
+                s.poll(&mut b);
+            }
+            *b.get(1, 0x80) = SLOT_POWER_OFF;
+            s.empty_slot(&mut b);
+            assert_eq!(*b.get(1, 0x98), policy);
+            assert_eq!(b.writes.len(), 2);
+        }
+    }
+
+    #[test]
+    fn cool_restore_recovers_from_a_transient_at_every_access() {
+        for fault in 1..=8 {
+            let mut b = TestBus::thermal();
+            let mut s = LinkThermal::default();
+            s.poll(&mut b);
+            s.poll(&mut b);
+            *b.get(1, 0x78) = (1 << 29) | (2 << 16);
+            s.poll(&mut b);
+            *b.get(0, 0x53c) = 0;
+            for _ in 0..31 {
+                s.poll(&mut b);
+            }
+            b.fail_at = b.calls + fault;
+            for _ in 0..80 {
+                s.poll(&mut b);
+                if b.writes
+                    .iter()
+                    .filter(|&&(_, addr, _)| addr == 0x78)
+                    .count()
+                    == 2
+                {
+                    *b.get(1, 0x78) = (1 << 29) | (3 << 16);
+                }
+            }
+            assert_eq!(*b.get(1, 0x98) & 15, 3, "restore fault at {fault}");
+            assert_eq!((*b.get(1, 0x78) >> 16) & 15, 3, "restore fault at {fault}");
+            assert_eq!(s.previous, 0);
+        }
+    }
+
+    #[test]
     fn thermal_downgrade_and_restoration_only_write_link_controls() {
         let mut s = LinkThermal::default();
         let mut bus = TestBus::thermal();
@@ -655,7 +869,7 @@ mod tests {
         assert_eq!(bus.writes, [(1, 0x98, 2), (1, 0x78, 0x20)]);
         *bus.get(1, 0x78) = (1 << 29) | (2 << 16);
         s.poll(&mut bus);
-        assert_eq!(s.expected, 0);
+        assert!(s.pending.is_none());
         *bus.get(0, 0x53c) = 0;
         for _ in 0..31 {
             s.poll(&mut bus);
@@ -665,32 +879,32 @@ mod tests {
         assert_eq!(bus.writes[2..], [(1, 0x98, 3), (1, 0x78, 0x20)]);
         *bus.get(1, 0x78) = (1 << 29) | (3 << 16);
         s.poll(&mut bus);
-        assert_eq!(s.expected, 0);
-        assert!(!s.failed);
+        assert!(s.pending.is_none());
+        assert_eq!(s.inhibited, 0);
     }
 
     #[test]
-    fn thermal_failure_latches_and_empty_restore_requires_off_absent_slot() {
+    fn unresponsive_link_is_rate_limited_and_empty_restore_requires_off_absent_slot() {
         let mut s = LinkThermal::default();
         let mut b = TestBus::thermal();
-        for _ in 0..10 {
+        for _ in 0..42 {
             s.poll(&mut b);
         }
-        assert!(s.failed);
-        let calls = b.calls;
+        assert_eq!(s.inhibited, 2);
+        let writes = b.writes.len();
         s.poll(&mut b);
-        assert_eq!(b.calls, calls);
+        assert_eq!(b.writes.len(), writes);
         for slot in [SLOT_POWER_OFF | SLOT_PRESENT, SLOT_PRESENT, 0] {
             *b.get(1, 0x80) = slot;
             s.empty_slot(&mut b);
-            assert!(s.failed);
-            assert_eq!(b.writes.len(), 2);
+            assert_eq!(s.inhibited, 2);
+            assert_eq!(b.writes.len(), 3);
         }
         *b.get(1, 0x80) = SLOT_POWER_OFF;
         s.empty_slot(&mut b);
-        assert!(!s.failed);
+        assert_eq!(s.inhibited, 0);
         assert_eq!(s.previous, 0);
-        assert_eq!(b.writes[2..], [(1, 0x98, 3)]);
+        assert_eq!(b.writes[3..], [(1, 0x98, 3)]);
     }
 
     #[test]

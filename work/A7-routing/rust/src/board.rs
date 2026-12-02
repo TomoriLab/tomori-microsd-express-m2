@@ -2,14 +2,10 @@
 use core::ptr::{read_volatile, write_volatile};
 use tomori_a7::logic::{configure, Bus, LedIo};
 
-extern "C" {
-    pub fn watchdog_start();
-    pub fn feed_watchdog();
-    fn delay_5us();
-    pub fn delay_100us();
-    pub fn delay_1ms();
-    pub fn delay_4ms();
-}
+#[path = "timing.rs"]
+mod timing;
+pub use timing::{delay_100us, delay_1ms, delay_4ms, feed_watchdog};
+use timing::{delay_5us, watchdog_start};
 
 const PORTA: usize = 0x400;
 const PORTB: usize = 0x420;
@@ -45,29 +41,9 @@ fn pull_low(port: usize, bits: u8, low: bool) {
 
 pub struct Board;
 
-// A single switch transaction has bounded SCL waits. Feed only after its final
-// STOP has completed, so a stalled GPIO or unfinished transaction cannot feed.
-struct ConfigurationBus<'a>(&'a mut Board);
-
-impl Bus for ConfigurationBus<'_> {
-    fn read(&mut self, port: u8, addr: u16) -> Option<u32> {
-        let value = self.0.read(port, addr)?;
-        unsafe { feed_watchdog() };
-        Some(value)
-    }
-
-    fn write(&mut self, port: u8, addr: u16, value: u32) -> bool {
-        let complete = self.0.write(port, addr, value);
-        if complete {
-            unsafe { feed_watchdog() };
-        }
-        complete
-    }
-}
-
 impl Board {
     pub fn configure_switch(&mut self) -> bool {
-        configure(&mut ConfigurationBus(self))
+        configure(self)
     }
 
     pub fn init() -> Self {
@@ -75,13 +51,13 @@ impl Board {
         write_reg(PORTB + OUTCLR, LINK | LED | POWER_GOOD);
         write_reg(PORTB + DIRSET, LINK | LED | POWER_GOOD);
         write_reg(PORTC + OUTCLR, ATTENTION | FAULT);
-        unsafe { watchdog_start() };
+        watchdog_start();
         // Disable digital input buffers on the two analog channels.
         write_reg(PORTA + 0x14, 4);
         write_reg(PORTA + 0x15, 4);
         write_reg(0xa0, 0x20); // Internal 2.5 V reference
         write_reg(0xa1, read_reg(0xa1) | 2);
-        unsafe { delay_1ms() };
+        delay_1ms();
         write_reg(ADC + 2, 3); // internal reference, CLK_PER / 16
         write_reg(ADC + 5, 16);
         write_reg(ADC, 1);
@@ -116,7 +92,7 @@ impl Board {
         pull_low(PORTA, SCL, false);
         for _ in 0..200u8 {
             let high = read_reg(PORTA + INPUT) & SCL != 0;
-            unsafe { delay_5us() };
+            delay_5us();
             if high {
                 return Some(());
             }
@@ -130,22 +106,22 @@ impl Board {
             return None;
         }
         pull_low(PORTA, SDA, true);
-        unsafe { delay_5us() };
+        delay_5us();
         pull_low(PORTA, SCL, true);
         Some(())
     }
     fn stop(&self) -> Option<()> {
         pull_low(PORTA, SDA, true);
-        unsafe { delay_5us() };
+        delay_5us();
         let clock = self.clock_high();
         pull_low(PORTA, SDA, false);
-        unsafe { delay_5us() };
+        delay_5us();
         clock?;
         (read_reg(PORTA + INPUT) & SDA != 0).then_some(())
     }
     fn bit(&self, high: bool) -> Option<bool> {
         pull_low(PORTA, SDA, !high);
-        unsafe { delay_5us() };
+        delay_5us();
         self.clock_high()?;
         let sample = read_reg(PORTA + INPUT) & SDA != 0;
         pull_low(PORTA, SCL, true);
@@ -195,7 +171,11 @@ impl Bus for Board {
             ]))
         })();
         self.stop()?;
-        data
+        let value = data?;
+        // The header, data and final STOP all completed. This checkpoint also
+        // bounds watchdog gaps during thermal retraining and the LED recheck.
+        feed_watchdog();
+        Some(value)
     }
     fn write(&mut self, port: u8, addr: u16, value: u32) -> bool {
         let data = self.header(3, port, addr).and_then(|_| {
@@ -204,7 +184,11 @@ impl Bus for Board {
             }
             Some(())
         });
-        self.stop().is_some() && data.is_some()
+        let complete = self.stop().is_some() && data.is_some();
+        if complete {
+            feed_watchdog();
+        }
+        complete
     }
 }
 impl LedIo for Board {

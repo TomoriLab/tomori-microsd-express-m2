@@ -1,7 +1,9 @@
 #![no_std]
 #![no_main]
+#![feature(asm_experimental_arch)]
 
 mod board;
+mod startup;
 use board::Board;
 use tomori_a7::logic::{
     confirm_led, rail_discharged, Bus, EjectInputs, EjectState, LedIo, LinkThermal,
@@ -21,14 +23,14 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 pub extern "C" fn main() -> ! {
     let mut board = Board::init();
     loop {
-        unsafe { board::feed_watchdog() };
+        board::feed_watchdog();
         board.link(false);
         board.led(false);
         board.good(false);
         board.fault(false);
         board.attention(false);
         if !board.host_ready() || !board.configure_switch() || !board.host_ready() {
-            unsafe { board::delay_1ms() };
+            board::delay_1ms();
             continue;
         }
         board.link(true);
@@ -42,7 +44,7 @@ fn service(board: &mut Board) {
     let mut thermal_tick = 0u8;
     let mut rail_wait = 0u16;
     while board.host_ready() {
-        unsafe { board::feed_watchdog() };
+        board::feed_watchdog();
         let slot = match board.read(1, 0x80) {
             Some(v) if v != u32::MAX => v,
             _ => {
@@ -103,10 +105,10 @@ fn service(board: &mut Board) {
                 if board.monitors() != monitors || !board.host_ready() {
                     break;
                 }
-                unsafe { board::delay_100us() };
+                board::delay_100us();
             }
         } else if !eject.approved || eject.discharged18 {
-            unsafe { board::delay_4ms() };
+            board::delay_4ms();
         }
     }
 }
