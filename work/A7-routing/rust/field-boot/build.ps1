@@ -28,8 +28,7 @@ try {
             $destination = New-Item -ItemType Directory -Force (Join-Path $target "validation")
         }
         $env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]31
-        $extra = if ($isApp) { @("--features","device") } else { @() }
-        cargo +nightly-2026-06-01 build --locked -Z build-std=core --target-dir $build --manifest-path $manifest --release --target avr-none @extra
+        cargo +nightly-2026-06-01 build --locked -Z build-std=core --target-dir $build --manifest-path $manifest --release --target avr-none --features device
         if ($LASTEXITCODE) { throw "$part Rust AVR build failed" }
         $elf = Join-Path $build "avr-none/release/$name.elf"
         $undefined = & "$AvrBin/avr-nm.exe" -u $elf

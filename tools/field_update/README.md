@@ -54,8 +54,15 @@ python tools/field_update/field_image.py verify --key-file unit.key update.t7u
 
 ```powershell
 ./work/A7-routing/rust/field-boot/build.ps1 -ValidationBaseline
+cargo test --locked --release --manifest-path work/A7-routing/rust/field-boot/Cargo.toml
 python -m unittest discover -v -s tools/field_update
 python simulation/field_update/replay.py
+```
+
+명령어 수준 시험은 Node.js와 avr8js 0.21.0을 사용한다. `A7_AVR8JS`에 패키지 경로를 지정한 뒤 아래 명령을 실행한다. `PYTHON`은 Python 3 실행 파일 경로로 지정할 수 있다.
+
+```sh
+node work/A7-routing/rust/field-boot/tests/target.cjs normal bad-app blank-key alias low-supply update resume real-update
 ```
 
 실제 AVR HEX 두 개를 비교한 시험에서는 앱 117페이지가 바뀌었다. 정상 기록과 중간 페이지에서의 전원 차단 후 재시도에서 플래시 전체가 목표 이미지와 일치했다. 부트로더 영역과 스위치 자동 설정은 보존됐다. avr8js 0.21.0에 스위치·NVM 동작을 모델링한 명령어 시험에서는 기록, 내부 EEPROM 확정, 새 앱 벡터 진입까지 약 210초가 걸렸다. 이는 클록 스트레칭과 실제 NVM 지연을 제외한 시뮬레이션 시간이다. [두 릴리스의 기록·재개 결과](../../simulation/field_update/replay-result.json) · [AVR 명령어 실행 기록](../../simulation/field_update/avr-results.jsonl)

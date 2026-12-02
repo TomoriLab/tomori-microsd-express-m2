@@ -7,9 +7,13 @@ publish = false
 [dependencies]
 tomori-a7 = { path = ".." }
 
+[features]
+device = []
+
 [[bin]]
 name = "tomori-field-boot"
 path = "src/main.rs"
+required-features = ["device"]
 test = false
 
 [profile.release]
