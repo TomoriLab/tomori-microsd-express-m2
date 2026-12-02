@@ -1,0 +1,21 @@
+[package]
+name = "tomori-a7"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+device = []
+
+[[bin]]
+name = "tomori-a7"
+path = "src/main.rs"
+required-features = ["device"]
+test = false
+bench = false
+
+[profile.release]
+opt-level = "s"
+codegen-units = 1
+lto = true
+panic = "abort"
