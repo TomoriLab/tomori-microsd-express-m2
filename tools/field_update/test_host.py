@@ -174,6 +174,9 @@ class SysfsGuards(unittest.TestCase):
             with self.subTest(offset=offset), self.assertRaises(RuntimeError):
                 self.check()
 
+    def test_upstream_symlink_matches_its_resolved_children(self):
+        h.check_empty(self.devices / self.up.name, self.devices, self.blocks)
+
     def test_gone_slot_or_unbound_endpoint(self):
         child = self.ports[1] / "0000:04:00.0"
         child.mkdir()

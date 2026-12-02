@@ -27,7 +27,7 @@ def run(*args, **kwargs):
 def software():
     for crate in (FW, FW / "field-boot", CLI):
         run("cargo", "test", "--locked", "--manifest-path", crate / "Cargo.toml")
-    for directory in ("tools", "tools/field_update", "tools/firmware_update"):
+    for directory in ("tools", "tools/ci", "tools/field_update", "tools/firmware_update"):
         run(sys.executable, "-m", "unittest", "discover", "-v", "-s", directory)
     run("cargo", "build", "--release", "--locked", "--manifest-path", CLI / "Cargo.toml")
     exe = CLI / "target/release" / ("tomorisdctl.exe" if os.name == "nt" else "tomorisdctl")

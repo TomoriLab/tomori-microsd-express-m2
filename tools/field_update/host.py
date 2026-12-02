@@ -229,6 +229,7 @@ def identity(fd):
 
 
 def check_empty(bridge, devices, blocks):
+    bridge = bridge.resolve(strict=True)
     ports = set()
     for item in devices.iterdir():
         path = item.resolve(strict=True)
