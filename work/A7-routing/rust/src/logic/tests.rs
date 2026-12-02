@@ -39,7 +39,7 @@ impl TestBus {
             (0, 0x508, 20),
             (0, 0x74, 0x0004_0013),
             (1, 0x74, 0x0138_0013),
-            (0, 0x50c, 10),
+            (0, 0x50c, 0x80e2),
             (0, 0x68, 0x0052_a410),
             (1, 0x68, 0x0162_a410),
             (1, 0x7c, MANAGED_CAPS | 32),
@@ -101,6 +101,7 @@ fn configure_checks_each_transaction_and_write_readback() {
     assert_eq!(
         good.writes,
         [
+            (0, 0x50c, 0x80ea),
             (1, 0x7c, MANAGED_CAPS),
             (0, 0x5d8, 1),
             (0, 0x5dc, 1),
@@ -128,7 +129,7 @@ fn configure_checks_each_transaction_and_write_readback() {
         (0, 0x508, 4),
         (0, 0x74, 0x10),
         (1, 0x74, 1 << 21),
-        (0, 0x50c, 8),
+        (0, 0x50c, 2),
         (0, 0x68, 1 << 24),
         (1, 0x68, 1 << 24),
         (1, 0x7c, 2),

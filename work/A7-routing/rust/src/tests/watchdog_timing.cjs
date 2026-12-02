@@ -78,7 +78,8 @@ function loadSwitch(filename) {
     const get = (port, address) => memory.get(port * 0x10000 + address) ?? 0;
     for (const [port, address, value] of [
         [0, 0, 0xc00812d8], [0, 0x308, 16], [0, 0x508, 20],
-        [0, 0x50c, 10], [0, 0x68, 0x0052a410], [1, 0x68, 0x0162a410],
+        // DS43484 9.3.188 resets the expander to 40-bit mode. The PCB straps enable hotplug.
+        [0, 0x50c, 0x80e2], [0, 0x68, 0x0052a410], [1, 0x68, 0x0162a410],
     ]) put(port, address, value);
     const image = fs.readFileSync(filename);
     assert.equal(image.length, 16384);
@@ -209,6 +210,8 @@ function run(flash, eeprom, extraLowPolls, failure = null, service = null, basel
     const cpu = new CPU(new Uint16Array(flash.buffer), 0xff00);
     cpu.data.set(flash, 0x8000); // tinyAVR 1-series memory-mapped flash window
     const bus = new SwitchBus(loadSwitch(eeprom), extraLowPolls, failure);
+    // The historical timing binary was captured after the expander was configured.
+    if (baseline) bus.regs.put(0, 0x50c, 0x80ea);
     let armed = false, linked = false, lastFeed = 0, firstFeed, maxGap = 0, step = 0, unlockStep = -100;
     const checkpoints = [];
     cpu.readHooks[0x428] = () => 32; // PB5 high, upstream reset deasserted
@@ -254,9 +257,10 @@ function run(flash, eeprom, extraLowPolls, failure = null, service = null, basel
         return {failure, retried, linked, completed: bus.reads + bus.writes, feeds: checkpoints.length};
     }
     assert(linked);
-    assert.equal(bus.reads, 20);
-    assert.equal(bus.writes, 4);
-    assert.deepEqual(checkpoints, Array.from({length: 25}, (_, i) => i));
+    assert.equal(bus.regs.get(0, 0x50c), 0x80ea);
+    assert.equal(bus.reads, baseline ? 20 : 21);
+    assert.equal(bus.writes, baseline ? 4 : 5);
+    assert.deepEqual(checkpoints, Array.from({length: bus.reads + bus.writes + 1}, (_, i) => i));
     if (service) return exerciseService(cpu, bus, hz, lastFeed, service, baseline);
     return {extraLowPolls, reads: bus.reads, writes: bus.writes, sclEdges: bus.clocks, feeds: checkpoints.length,
         configureMs: (1000 * (cpu.cycles - firstFeed) / hz).toFixed(3),

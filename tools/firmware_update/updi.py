@@ -16,7 +16,7 @@ import time
 import field_service
 
 
-IMAGE = Path(__file__).resolve().parents[2] / "work/A7-routing/rust/dist/tomori-a7-attiny1616.hex"
+IMAGE = Path(__file__).resolve().parent / "images/r9-standalone.hex"
 FLASH_SIZE = 16384
 PREFLIGHT_TIMEOUT = 60
 PROGRAM_TIMEOUT = 120

@@ -16,13 +16,25 @@ pub fn configure(bus: &mut impl Bus) -> bool {
         (0, 0x508, 0xfc, 5 << 2),
         (0, 0x74, 0xff3c_0fff, 0x0004_0013),
         (1, 0x74, 0xff3c_0fff, 0x0138_0013),
-        (0, 0x50c, 0x0a, 0x0a),
         (0, 0x68, 0x01ff_00ff, 0x0052_0010),
         (1, 0x68, 0x01ff_00ff, 0x0162_0010),
     ] {
         if !matches!(bus.read(port, addr), Some(v) if v != u32::MAX && v & mask == expected) {
             return false;
         }
+    }
+    // The TCA9535 needs the 16-bit expander mode before the host sees the slot.
+    let Some(config) = bus.read(0, 0x50c) else {
+        return false;
+    };
+    if config == u32::MAX || config & 2 == 0 {
+        return false;
+    }
+    let expander_config = config | (1 << 3);
+    if config != expander_config
+        && (!bus.write(0, 0x50c, expander_config) || bus.read(0, 0x50c) != Some(expander_config))
+    {
+        return false;
     }
     // The surprise-removal bit can be cleared dynamically in transparent mode.
     match bus.read(1, 0x7c) {
