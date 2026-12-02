@@ -1,5 +1,11 @@
+import io
+import json
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
+import software_coverage as coverage
 from software_coverage import ROOT, counts, lcov_files, test_lines
 
 
@@ -19,6 +25,26 @@ class ProductCoverage(unittest.TestCase):
     def test_unexecuted_outcomes_remain_visible(self):
         self.assertEqual(counts({(6, "0", "0"): False, (6, "0", "1"): True}),
                          {"covered": 1, "total": 2, "missing": [(6, "0", "0")]})
+
+    def test_strict_host_gate_accepts_foreign_sources_but_rejects_unexpected_host_gaps(self):
+        files = {"instrumented": {"lines": {"covered": 1, "total": 1},
+                                  "branches": {"covered": 2, "total": 2}}}
+        excluded = "tools/tomorisdctl/src/linux.rs"
+        required = "tools/tomorisdctl/src/output.rs"
+        avr = "work/A7-routing/rust/src/timing.rs"
+        for gaps, expected_status in (([excluded, avr], 0), ([excluded, avr, required], 1)):
+            with self.subTest(gaps=gaps), tempfile.TemporaryDirectory() as folder:
+                report = Path(folder) / "summary.json"
+                with (patch.object(coverage.platform, "system", return_value="Windows"),
+                      patch.object(coverage, "rust_coverage", return_value=(files, dict.fromkeys(gaps, "no map"))),
+                      patch.object(coverage, "python_coverage", return_value=files),
+                      patch.object(coverage.sys, "argv", ["coverage", folder, "--enforce-target"]),
+                      patch("sys.stdout", new_callable=io.StringIO)):
+                    self.assertEqual(coverage.main(), expected_status)
+                summary = json.loads(report.read_text())
+                self.assertEqual(summary["at_target"], expected_status == 0)
+                self.assertIsNot(summary["at_product_target"], True)
+                self.assertEqual(summary["unexpected_unmapped_host_sources"], [required] if expected_status else [])
 
 
 if __name__ == "__main__":

@@ -13,15 +13,17 @@ from check_board import check as check_board
 from check_mechanical import check as check_mechanical
 from check_pcie import check as check_pcie
 from check_power import check as check_power
+from check_service_port import check as check_service_port
 from circuit_acceptance import evaluate, read_json, sha
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from tools.field_update.field_image import FLASH_END, read_region
+from tools.field_update.field_image import APP_BASE, FLASH_END, read_region
 from tools.fusion_drc import drawing_fingerprint, parse_report
 
 
 FIRMWARE = ROOT / "work/A7-routing/rust/dist/tomori-a7-attiny1616.hex"
+FIELD_IMAGES = ROOT / "work/A7-routing/rust/field-boot/dist"
 EEPROM = ROOT / "work/A7-routing/a7_eeprom_bench_only.bin"
 TEMPLATE = ROOT / "simulation/hardware/r9_slot.cir"
 
@@ -31,6 +33,7 @@ DESIGN = {
     "cad.mechanical": "2280 outline, edge contacts, socket restrictions and front interfaces",
     "cad.pcie": "PCIe P/N copper continuity, paired transitions and planar skew limits",
     "cad.power": "Switch supplies, grounds, eFuse, guards and SAFE LED connectivity",
+    "cad.service-port": "Front UPDI service pads, voltage sense, ground and MCU copper continuity",
     "cad.drc": "Fusion reports zero errors, warnings and airwires for this board",
 }
 ACCEPTANCE = {
@@ -166,7 +169,13 @@ def native_verdict(path, board):
 
 
 def reviewed_measurements(path, expected_digest, board):
-    """Ingest an independently reviewed bench report and verify its linked raw measurements."""
+    """Verify the measurement files and the as-tested 16 KiB flash image.
+
+    Power, timing, recovery and host behavior need the current standalone or
+    combined boot+application build. Field updates require the combined image
+    after recovery. Mechanical fit and passive stack impedance depend on the PCB.
+    Keep observations from other builds available for comparison.
+    """
     if path is None and expected_digest is None:
         return {}
     if path is None or expected_digest is None or sha(path) != expected_digest:
@@ -177,8 +186,13 @@ def reviewed_measurements(path, expected_digest, board):
     for name in ("assembly_serial", "operator", "instrumentation"):
         if not isinstance(report[name], str) or not report[name].strip():
             raise ValueError(f"bench report requires {name}")
-    if not re.fullmatch(r"[a-f0-9]{64}", report["as_tested_flash_sha256"]):
+    tested_digest = report["as_tested_flash_sha256"]
+    if not re.fullmatch(r"[a-f0-9]{64}", tested_digest):
         raise ValueError("bench report requires an as-tested flash image digest")
+    standalone_digest = hashlib.sha256(read_region(FIRMWARE, 0, FLASH_END)).hexdigest()
+    boot = read_region(FIELD_IMAGES / "boot.hex", 0, APP_BASE)
+    app = read_region(FIELD_IMAGES / "app.hex", APP_BASE, FLASH_END)
+    linked_digest = hashlib.sha256(boot + app).hexdigest()
     observations = {}
     for row in report["measurements"]:
         key = row["id"]
@@ -198,7 +212,14 @@ def reviewed_measurements(path, expected_digest, board):
                 raise ValueError(f"{key}: invalid evidence file {filename}")
         observations[key] = {**row, "assembly_serial": report["assembly_serial"], "operator": report["operator"],
                              "instrumentation": report["instrumentation"],
-                             "as_tested_flash_sha256": report["as_tested_flash_sha256"]}
+                             "as_tested_flash_sha256": tested_digest}
+        if key in ("bench.fit", "bench.impedance"):
+            continue
+        allowed = (linked_digest,) if key == "bench.field-update" else (standalone_digest, linked_digest)
+        if tested_digest not in allowed:
+            observations[key].update(result="UNVERIFIED", as_tested_result=row["result"],
+                                     reason="As-tested flash differs from the current qualifying firmware",
+                                     expected_flash_sha256=allowed)
     if not observations:
         raise ValueError("bench report contains no results")
     return observations
@@ -214,7 +235,8 @@ def measure(acceptance, board, drc=None, bench=None, bench_sha256=None):
 
     for key, checker in (("cad.schematic", lambda: check_board(board.with_suffix(".sch"), board)),
                          ("cad.mechanical", lambda: check_mechanical(board)),
-                         ("cad.pcie", lambda: check_pcie(board)), ("cad.power", lambda: check_power(board))):
+                         ("cad.pcie", lambda: check_pcie(board)), ("cad.power", lambda: check_power(board)),
+                         ("cad.service-port", lambda: check_service_port(board))):
         try:
             checker()
         except ValueError as error:
@@ -246,7 +268,8 @@ def main():
     parser.add_argument("acceptance", type=Path)
     parser.add_argument("board", type=Path)
     parser.add_argument("--drc", type=Path, help="Board-matched native Fusion report with its verification footer")
-    parser.add_argument("--bench", type=Path, help="Reviewed, board-specific physical measurement report and raw files")
+    parser.add_argument("--bench", type=Path, help="Reviewed physical measurements and raw files; behavior results "
+                        "require the SHA-256 of the matching full 16 KiB flash, including 0xff padding")
     parser.add_argument("--bench-sha256", help="Expected SHA-256 obtained from the independent bench review")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--enforce-target", action="store_true", help="Return 1 unless every requirement passes")

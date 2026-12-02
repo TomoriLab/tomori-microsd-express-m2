@@ -20,6 +20,15 @@ CRATES = (FIRMWARE, BOOT, CLI)
 SERVICE_DIRS = (Path("tools/field_update"), Path("tools/firmware_update"))
 NIGHTLY = "+nightly-2026-06-01"
 
+# Files whose entire implementation is compiled for a different target may lack host maps.
+SOURCE_TARGETS = {
+    **{(FIRMWARE / "src" / name).as_posix(): "AVR" for name in ("board.rs", "main.rs", "startup.rs", "timing.rs")},
+    **{(BOOT / "src" / name).as_posix(): "AVR" for name in ("main.rs", "memory.rs", "platform.rs")},
+    **{(CLI / "src" / name).as_posix(): "Linux" for name in ("linux.rs", "live.rs", "qualification.rs")},
+    (CLI / "src/windows.rs").as_posix(): "Windows",
+}
+PRODUCT_TARGETS = {"Linux", "Windows", "Darwin", "AVR"}
+
 
 def run(*args, env=None, capture=False):
     proc = subprocess.run(args, cwd=ROOT, env=env, capture_output=capture, text=True,
@@ -113,10 +122,10 @@ def rust_report(records, sources):
         if name not in observed:
             if declarations_only(path.read_text(encoding="utf-8")):
                 reason = "declarations only"
-            elif name.startswith(CLI.as_posix() + "/"):
-                reason = "no compiler coverage map on this host"
+            elif name in SOURCE_TARGETS and SOURCE_TARGETS[name] != platform.system():
+                reason = f"{SOURCE_TARGETS[name]} target; no map on this host"
             else:
-                reason = "no host coverage map; AVR target code requires separate evidence"
+                reason = "expected host source has no coverage map"
             unmeasured[name] = reason
             continue
         line_counts, branch_counts = observed[name]
@@ -202,7 +211,8 @@ def write_step_summary(path, summary):
             cells.append(f"{covered}/{total} ({100 * covered / total:.2f}%)" if total else "unmeasured")
         rows.append(f"| {language.capitalize()} | {' | '.join(cells)} |")
     unmapped = sum(reason != "declarations only" for reason in summary["unmeasured_rust_sources"].values())
-    rows.extend(["", f"Rust source files without execution maps: {unmapped}. "
+    rows.extend(["", f"Rust source files without execution maps: {unmapped}, "
+                     f"including {len(summary['unexpected_unmapped_host_sources'])} expected on this host. "
                      "See summary.json for per-file misses and source hashes.", ""])
     with Path(path).open("a", encoding="utf-8") as file:
         file.write("\n".join(rows) + "\n")
@@ -212,7 +222,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--enforce-target", action="store_true",
-                        help="fail unless both metrics reach 100%% and no executable files lack evidence")
+                        help="require 100%% of host lines and branch outcomes and maps for all expected host sources")
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -230,16 +240,22 @@ def main():
                               "require separate evidence.",
                "rust": totals(rust), "python": totals(python), "unmeasured_rust_sources": gaps,
                "files": rust | python}
-    summary["at_target"] = (all(gap == "declarations only" for gap in gaps.values())
+    host = summary["platform"]
+    summary["unexpected_unmapped_host_sources"] = sorted(
+        name for name, reason in gaps.items() if reason != "declarations only" and SOURCE_TARGETS.get(name, host) == host)
+    summary["at_target"] = (not summary["unexpected_unmapped_host_sources"]
                             and all(m["covered"] == m["total"] and m["total"] > 0
                                     for lang in ("rust", "python") for m in summary[lang].values()))
+    summary["at_product_target"] = None
+    summary["product_targets_outside_report"] = sorted(PRODUCT_TARGETS - {host})
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     for lang in ("rust", "python"):
         for metric, values in summary[lang].items():
             print(f"{lang} {metric}: {values['covered']}/{values['total']}")
     if step_summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         write_step_summary(step_summary, summary)
-    print(f"unmapped Rust sources: {len(gaps)}; target attained: {summary['at_target']}")
+    print(f"unexpected unmapped host sources: {len(summary['unexpected_unmapped_host_sources'])}; "
+          f"native target attained: {summary['at_target']}")
     return int(args.enforce_target and not summary["at_target"])
 
 

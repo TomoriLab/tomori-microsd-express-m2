@@ -25,7 +25,8 @@ class HardwareCoverage(unittest.TestCase):
         return sha(self.receipt)
 
     def test_fixed_catalog_includes_every_host_and_unmeasured_item(self):
-        self.assertEqual(len(set(DESIGN) | set(ACCEPTANCE) | set(BENCH)), 49)
+        self.assertEqual(len(set(DESIGN) | set(ACCEPTANCE) | set(BENCH)), 50)
+        self.assertIn("cad.service-port", DESIGN)
         self.assertEqual(len(BENCH), 18)
         for host in ("linux", "macos", "windows"):
             self.assertIn(f"bench.swap.orico-aagm2-u4.{host}", BENCH)
@@ -85,7 +86,7 @@ class HardwareCoverage(unittest.TestCase):
                "conditions": "Unpowered slot", "observation": "Measured current exceeded limit",
                "acceptance_criteria": "Per the named test protocol", "artifacts": {path.name: sha(path)}}
         receipt = {"format": 1, "board_sha256": sha(self.board), "assembly_serial": "fixture",
-                   "operator": "test", "instrumentation": "scope", "as_tested_flash_sha256": "a" * 64,
+                   "operator": "test", "instrumentation": "scope", "as_tested_flash_sha256": self.standalone_digest(),
                    "measurements": [row]}
         expected = self.write(receipt)
         observation = reviewed_measurements(self.receipt, expected, self.board)["bench.refclk"]
@@ -102,3 +103,35 @@ class HardwareCoverage(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid evidence"):
             reviewed_measurements(self.receipt, expected, self.board)
         self.assertEqual(reviewed_measurements(None, None, self.board), {})
+
+    @staticmethod
+    def standalone_digest():
+        from hardware_coverage import FIRMWARE, FLASH_END, read_region
+        return hashlib.sha256(read_region(FIRMWARE, 0, FLASH_END)).hexdigest()
+
+    def test_stale_flash_and_wrong_update_layout_do_not_qualify_behavior(self):
+        from hardware_coverage import FIRMWARE, FLASH_END, read_region
+        from tools.field_update.field_image import APP_BASE
+        field_artifacts = FIRMWARE.parents[1] / "field-boot/dist"
+        boot = read_region(field_artifacts / "boot.hex", 0, APP_BASE)
+        app = read_region(field_artifacts / "app.hex", APP_BASE, FLASH_END)
+        linked_digest = hashlib.sha256(boot + app).hexdigest()
+        file = self.folder / "capture.txt"
+        file.write_text("Instrument capture fixture")
+        receipt = {"format": 1, "board_sha256": sha(self.board), "assembly_serial": "unit-17",
+                   "operator": "test", "instrumentation": "scope",
+                   "measurements": [{"id": key, "result": "PASS", "procedure": "Run test procedure",
+                                     "conditions": "3.3 V", "observation": "Pass", "acceptance_criteria": "Protocol",
+                                     "artifacts": {file.name: sha(file)}}
+                                    for key in ("bench.startup", "bench.field-update", "bench.fit")]}
+        for digest, startup, update in (("0" * 64, "UNVERIFIED", "UNVERIFIED"),
+                                        (self.standalone_digest(), "PASS", "UNVERIFIED"),
+                                        (linked_digest, "PASS", "PASS")):
+            receipt["as_tested_flash_sha256"] = digest
+            rows = reviewed_measurements(self.receipt, self.write(receipt), self.board)
+            with self.subTest(digest=digest):
+                self.assertEqual(rows["bench.startup"]["result"], startup)
+                self.assertEqual(rows["bench.field-update"]["result"], update)
+                self.assertEqual(rows["bench.fit"]["result"], "PASS")
+                self.assertEqual(rows["bench.startup"]["as_tested_flash_sha256"], digest)
+                self.assertEqual(rows["bench.startup"]["assembly_serial"], "unit-17")

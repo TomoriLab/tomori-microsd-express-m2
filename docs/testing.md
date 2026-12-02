@@ -21,7 +21,7 @@ Static acceptance additionally checks the PHY termination reference, switch oper
 
 ## Coverage targets
 
-The software target is 100% of executable lines and branch outcomes for the Rust controller, bootloader and CLI, plus the Python field-update and service programs. The native Rust report uses LLVM coverage maps from the tested executable and lists source files without maps on that host. The report includes missing line numbers and branch outcomes. Windows, macOS and Linux each produce a report. AVR instruction replay exercises target hardware paths, but cannot supply missing source-level branch counts.
+The software target is 100% of executable lines and branch outcomes for the Rust controller, bootloader and CLI, plus the Python field-update and service programs. Each Windows, macOS and Linux job measures its own native code. Its `at_target` gate requires all mapped product lines and branch outcomes to execute and every executable source expected on that host to have a map. The report lists missing outcomes and unexpected unmapped files. A single host leaves `at_product_target` null and lists the other operating systems and AVR under `product_targets_outside_report`. AVR instruction replay exercises target hardware paths but does not supply source-level branch counts.
 
 Run the native report with the pinned Rust nightly and its LLVM tools. Install coverage.py 7.18.0 in the test Python environment.
 
