@@ -1,0 +1,8 @@
+* text=auto
+*.brd text eol=lf
+*.sch text eol=lf
+*.rs text eol=lf
+*.tsv text eol=lf
+*.hex text eol=lf
+*.bin binary
+*.png binary
