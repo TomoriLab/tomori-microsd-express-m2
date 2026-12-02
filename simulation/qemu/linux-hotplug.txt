@@ -1,0 +1,115 @@
+QEMU emulator version 11.1.3 (Debian 1:11.1.3+ds-2~bpo13+1)
+07f23ba1de88377d700e1e2f5b2ee495ff89b0d0bb73fdbd3eac8f6b27609b9a  pool/updates/main/l/linux-signed-amd64/linux-image-6.12.118+deb13-cloud-amd64_6.12.118-1_amd64.deb
+598a3fd92bdafc34cd81196b2952ad36e910e47a4ecf162f8ce5e8e262598e53  pool/main/b/busybox/busybox-static_1.37.0-6+b9_amd64.deb
+132bc7520473e53939e277cbf4512261b8d73ae244d77c277f674ecaf174598c  pool/main/p/pci.ids/pci.ids_0.0~2025.06.09-1_all.deb
+bd0e35ccc3378825b7b5f967e1eae687850025a91a49b055e433f1522bfa80f6  pool/main/p/pciutils/pciutils_3.13.0-2_amd64.deb
+f8f01883368fe86417b3845aa08ea3508ca59f5e1bb0983673629e227f5ac868  pool/main/p/pciutils/libpci3_3.13.0-2_amd64.deb
+ee6c50ebac79aa9795e8bf9aa01d94c99984d09d22598c66be0f8ba917b62179  pool/main/k/kmod/libkmod2_34.2-2_amd64.deb
+b59b0625cd1a791375d40dab23a4d5d3d0641e3d0a773501becdc3725b7f99cf  pool/main/g/glibc/libc6_2.41-12+deb13u5_amd64.deb
+8c27c342230503b73dfde629642c3b352e87b554e06d60cf58772f236a305ceb  pool/main/z/zlib/zlib1g_1.3.dfsg+really1.3.1-1+deb13u1_amd64.deb
+5d41c284f5a93b05bc7d648b61a02dd2bb9ff05b2261ad1a8b7d96044a0cfa88  pool/main/s/systemd/libudev1_257.13-1~deb13u1_amd64.deb
+ffefb9af363e0e4592251b2533eb06453c8e470f7772e40263c4b2129251a6d5  pool/main/o/openssl/libssl3t64_3.5.9-1~deb13u1_amd64.deb
+89fc4d34fc7a28ad6f0fcd0c561ab253b9dedf6f77f5a000b47c276c8295bf67  pool/main/libc/libcap2/libcap2_2.75-10+deb13u1+b3_amd64.deb
+23a6f8a774d5dceda5f759b4ecdcdd652dfbefbf8271912e6a7ab0ee3250dc75  pool/updates/main/libz/libzstd/libzstd1_1.5.7+dfsg-1+deb13u1_amd64.deb
+cd78752dd935ba71c676fc6cb1fd0b3d671c447bff33677caf4a20b2f32921d4  pool/main/n/nvme-cli/nvme-cli_2.13-2_amd64.deb
+1de883115b82a991b7b1b456177c4d4ab122d6ecc1db106d649cf0203cf04745  pool/main/libn/libnvme/libnvme1t64_1.13-2_amd64.deb
+0b11ad17be0300b63ad4eeb4c6450fed24d34b7b740f23e5363dcb29ee6d5eba  pool/main/k/keyutils/libkeyutils1_1.6.3-6_amd64.deb
+4fbd5fb4d54c626f05d68abf38a31533fbf1bf4a87068696abe041ee9c974fe0  pool/main/j/json-c/libjson-c5_0.18+ds-1_amd64.deb
+cf5ef34d90bf579d3b1345a397a319419b5922f334c2acc658a93565295f581b  tomorisdctl
+2e873e89b507c1fdb6fbdfea1007324a2d251aac26ae8c8421593045e6822af8  tomorisdctl-qemu
+fc6d2ea888862e6b26d53fb877ab712324726eb8f44eb6baf076c64a31f1c3fb  bios-256k.bin
+KERNEL 6.12.118+deb13-cloud-amd64
+DOWNSTREAM PCIe slot=1 address=0000:03:00
+SLOTCAP value=655483
+0000:00:00.0 Host bridge [0600]: Intel Corporation 82G33/G31/P35/P31 Express DRAM Controller [8086:29c0]
+0000:00:01.0 PCI bridge [0604]: Red Hat, Inc. QEMU PCIe Root port [1b36:000c]
+0000:00:02.0 PCI bridge [0604]: Red Hat, Inc. QEMU PCIe Root port [1b36:000c]
+0000:00:1f.0 ISA bridge [0601]: Intel Corporation 82801IB (ICH9) LPC Interface Controller [8086:2918] (rev 02)
+0000:00:1f.2 SATA controller [0106]: Intel Corporation 82801IR/IO/IH (ICH9R/DO/DH) 6 port SATA Controller [AHCI mode] [8086:2922] (rev 02)
+0000:00:1f.3 SMBus [0c05]: Intel Corporation 82801I (ICH9 Family) SMBus Controller [8086:2930] (rev 02)
+0000:01:00.0 PCI bridge [0604]: Texas Instruments XIO3130 PCI Express Switch (Upstream) [104c:8232] (rev 02)
+0000:02:00.0 PCI bridge [0604]: Texas Instruments XIO3130 PCI Express Switch (Downstream) [104c:8233] (rev 01)
+0000:02:01.0 PCI bridge [0604]: Texas Instruments XIO3130 PCI Express Switch (Downstream) [104c:8233] (rev 01)
+0000:02:02.0 PCI bridge [0604]: Texas Instruments XIO3130 PCI Express Switch (Downstream) [104c:8233] (rev 01)
+0000:02:03.0 PCI bridge [0604]: Texas Instruments XIO3130 PCI Express Switch (Downstream) [104c:8233] (rev 01)
+0000:02:04.0 PCI bridge [0604]: Texas Instruments XIO3130 PCI Express Switch (Downstream) [104c:8233] (rev 01)
+0000:03:00.0 Non-Volatile memory controller [0108]: Red Hat, Inc. QEMU NVM Express Controller [1b36:0010] (rev 02)
+0000:08:00.0 PCI bridge [0604]: Texas Instruments XIO3130 PCI Express Switch (Upstream) [104c:8232] (rev 02)
+0000:09:00.0 PCI bridge [0604]: Texas Instruments XIO3130 PCI Express Switch (Downstream) [104c:8233] (rev 01)
+UPSTREAM selected=/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0 stock=0000:01:00.0 PCI bridge [0604]: Texas Instruments XIO3130 PCI Express Switch (Upstream) [104c:8232] (rev 02)
+CONTROL upstream=/sys/devices/pci0000:00/0000:00:02.0/0000:08:00.0
+RUST-PRODUCTION {"adapters":[]}
+QEMU-PORT path=/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0 linkcap=0x00000411 slotcap=0x00000000
+QEMU-PORT path=/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0 linkcap=0x01000400 slotcap=0x000a007b
+IDENTIFY slot=A mn='QEMU SD Express Alpha' serial='QEMU-SDX-FIXTURE-A' transport=pcie bytes=4096
+RUST-FIXTURE state=A {"adapters":[{"identification":"layout","location":"/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0","models":["QEMU SD Express Alpha"],"name":"Tomori microSD Express M.2"}]}
+SLOT phase=before bridge=0000:02:00.0 cap=0x90 ctl=0x03f1 power_off_bit=0 sysfs_power=1
+WRITTEN card=A digest=aeb73d6e091d8f2c00b30a3f0b2ffbbc3d6412c46f031c279c2a464fd6442bc7
+HOST-FLUSHED card=A
+A7-REMOVE A
+QMP device_del cardA accepted
+SLOT phase=namespace_gone bridge=0000:02:00.0 cap=0x90 ctl=0x02f1 power_off_bit=0 sysfs_power=1
+SLOT phase=removed bridge=0000:02:00.0 cap=0x90 ctl=0x06f1 power_off_bit=1 sysfs_power=0
+RUST-FIXTURE state=empty {"adapters":[{"identification":"layout","location":"/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0","models":[],"name":"Tomori microSD Express M.2"}]}
+A7-INSERT B
+QMP DEVICE_DELETED cardA
+HOST-REMOVAL-COMPLETE {"bridge": "0000:02:00.0", "card": "cardA", "filesystem_flushed": true, "namespace_absent": true, "qmp_event": "DEVICE_DELETED", "slot_control": "0x06f1", "sysfs_power": 0}
+QMP device_add cardB accepted
+SLOT phase=reinserted bridge=0000:02:00.0 cap=0x90 ctl=0x01f1 power_off_bit=0 sysfs_power=1
+IDENTIFY slot=B mn='QEMU SD Express Beta' serial='QEMU-SDX-FIXTURE-B' transport=pcie bytes=4096
+RUST-FIXTURE state=B {"adapters":[{"identification":"layout","location":"/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0","models":["QEMU SD Express Beta"],"name":"Tomori microSD Express M.2"}]}
+HOST-FLUSHED card=B
+A7-REMOVE B
+QMP device_del cardB accepted
+SLOT phase=namespace_gone bridge=0000:02:00.0 cap=0x90 ctl=0x02f1 power_off_bit=0 sysfs_power=1
+SLOT phase=removed bridge=0000:02:00.0 cap=0x90 ctl=0x06f1 power_off_bit=1 sysfs_power=0
+RUST-FIXTURE state=empty {"adapters":[{"identification":"layout","location":"/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0","models":[],"name":"Tomori microSD Express M.2"}]}
+A7-INSERT A
+QMP DEVICE_DELETED cardB
+HOST-REMOVAL-COMPLETE {"bridge": "0000:02:00.0", "card": "cardB", "filesystem_flushed": true, "namespace_absent": true, "qmp_event": "DEVICE_DELETED", "slot_control": "0x06f1", "sysfs_power": 0}
+QMP device_add cardA accepted
+SLOT phase=reinserted bridge=0000:02:00.0 cap=0x90 ctl=0x01f1 power_off_bit=0 sysfs_power=1
+IDENTIFY slot=A mn='QEMU SD Express Alpha' serial='QEMU-SDX-FIXTURE-A' transport=pcie bytes=4096
+RUST-FIXTURE state=A {"adapters":[{"identification":"layout","location":"/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0","models":["QEMU SD Express Alpha"],"name":"Tomori microSD Express M.2"}]}
+PERSISTENT digest=aeb73d6e091d8f2c00b30a3f0b2ffbbc3d6412c46f031c279c2a464fd6442bc7
+[    1.240323] pcieport 0000:00:01.0: pciehp: Slot #2 AttnBtn+ PwrCtrl+ MRL- AttnInd+ PwrInd+ HotPlug+ Surprise+ Interlock+ NoCompl- IbPresDis- LLActRep+
+[    1.246928] pcieport 0000:00:02.0: pciehp: Slot #4 AttnBtn+ PwrCtrl+ MRL- AttnInd+ PwrInd+ HotPlug+ Surprise+ Interlock+ NoCompl- IbPresDis- LLActRep+
+[    1.250426] pcieport 0000:02:00.0: pciehp: Slot #1 AttnBtn+ PwrCtrl+ MRL- AttnInd+ PwrInd+ HotPlug+ Surprise+ Interlock+ NoCompl- IbPresDis- LLActRep-
+[    1.253104] pcieport 0000:09:00.0: pciehp: Slot #5 AttnBtn+ PwrCtrl+ MRL- AttnInd+ PwrInd+ HotPlug+ Surprise+ Interlock+ NoCompl- IbPresDis- LLActRep-
+[    1.278647] nvme nvme0: pci function 0000:03:00.0
+[    1.299264] nvme nvme0: 2/0/0 default/read/poll queues
+[    1.302972] nvme nvme0: Ignoring bogus Namespace Identifiers
+[    2.219468] pcieport 0000:02:00.0: pciehp: Slot(1): Button press: will power off in 5 sec
+[    8.466021] pcieport 0000:02:00.0: pciehp: Slot(1): Button press: will power on in 5 sec
+[    8.466164] pcieport 0000:02:00.0: pciehp: Slot(1): Card present
+[    8.466184] pcieport 0000:02:00.0: pciehp: Slot(1): Link Up
+[    9.598802] nvme nvme0: pci function 0000:03:00.0
+[    9.603913] nvme nvme0: 2/0/0 default/read/poll queues
+[    9.605727] nvme nvme0: Ignoring bogus Namespace Identifiers
+[    9.758685] pcieport 0000:02:00.0: pciehp: Slot(1): Button press: will power off in 5 sec
+[   16.196734] pcieport 0000:02:00.0: pciehp: Slot(1): Button press: will power on in 5 sec
+[   16.196875] pcieport 0000:02:00.0: pciehp: Slot(1): Card present
+[   16.196886] pcieport 0000:02:00.0: pciehp: Slot(1): Link Up
+[   17.310711] nvme nvme0: pci function 0000:03:00.0
+[   17.316070] nvme nvme0: 2/0/0 default/read/poll queues
+[   17.318603] nvme nvme0: Ignoring bogus Namespace Identifiers
+A7-PASS
+[   17.597805] reboot: Power down
+pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x13f1
+pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x2f1
+pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x6f1
+pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x7f1
+pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x6f1
+pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x2f1
+pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x2f1
+pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x1f1
+pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x2f1
+pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x6f1
+pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x7f1
+pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x6f1
+pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x2f1
+pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x2f1
+pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x1f1
+pci_cfg_write xio3130-downstream 02:00.0 @0xa8 <- 0x1c0
+HOST-PASS Alpha/Beta/Alpha, two downstream Slot Control power-off/on cycles
+RUST-PASS production rejects TI; fixed test profile reports one stable adapter, 5 card states, negative control excluded

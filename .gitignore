@@ -9,13 +9,11 @@
 !/work/A7-routing/
 /work/A7-routing/*
 !/work/A7-routing/rust/
-!/work/A7-routing/a7_*.c
-!/work/A7-routing/a7_*.h
-!/work/A7-routing/a7_safe_indicator.v
 !/work/A7-routing/make_eeprom.py
 !/work/A7-routing/managed_p1.py
 !/work/A7-routing/a7_eeprom_bench_only.bin
 **/target/
+/work/A7-routing/rust/field-boot/dist/*.bin
 **/__pycache__/
 *.obj
 *.bak

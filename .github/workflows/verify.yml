@@ -1,0 +1,187 @@
+name: A7 hardware and software
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      enforce_coverage:
+        description: Require every declared coverage target to reach 100 percent
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a7-verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  software:
+    name: Firmware and CLI tests on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, windows-2025, macos-15]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update
+      - name: Install verified AVRDUDE 8.1 for dry-run process tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/ci/install_avrdude.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'avrdude-8.1')
+      - run: python3 tools/ci/verify.py software
+        if: runner.os != 'Windows'
+      - run: python tools/ci/verify.py software
+        if: runner.os == 'Windows'
+      - name: Exercise Rust verification of real OpenPGP signatures
+        if: runner.os == 'Linux'
+        run: sh tools/ci/test_openpgp.sh cargo test --locked --manifest-path tools/tomorisdctl/Cargo.toml --
+      - name: Package the tested native CLI
+        shell: bash
+        run: |
+          filename=tomorisdctl
+          if [ "$RUNNER_OS" = Windows ]; then filename=tomorisdctl.exe; fi
+          tar -czf tomorisdctl.tar.gz -C tools/tomorisdctl/target/release "$filename"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tomorisdctl-${{ runner.os }}-${{ runner.arch }}
+          path: tomorisdctl.tar.gz
+          retention-days: 7
+      - name: Measure native line and branch coverage
+        shell: bash
+        env:
+          ENFORCE: ${{ inputs.enforce_coverage }}
+        run: |
+          rustup toolchain install nightly-2026-06-01 --profile minimal --component llvm-tools-preview
+          py=python3
+          if [ "$RUNNER_OS" = Windows ]; then py=python; fi
+          "$py" -m pip install --disable-pip-version-check --target .ci-test-deps coverage==7.18.0
+          args=()
+          if [ "$ENFORCE" = true ]; then args+=(--enforce-target); fi
+          PYTHONPATH=.ci-test-deps "$py" tools/ci/software_coverage.py outputs/software-coverage "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: software-coverage-${{ runner.os }}-${{ runner.arch }}
+          path: outputs/software-coverage
+          if-no-files-found: error
+          retention-days: 7
+
+  board:
+    name: PCB connectivity, geometry and power
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 tools/ci/verify.py board --board hardware/A7/Tomori-A7-R9.brd
+      - run: python3 tools/ci/verify.py board --board hardware/A7/Tomori-A7-R10.brd
+      - run: python3 tools/ci/check_service_port.py hardware/A7/Tomori-A7-R10.brd
+      - run: python3 tools/ci/verify.py board --board hardware/A7/Tomori-A7-R11.brd
+      - run: python3 tools/ci/check_pinout.py hardware/A7/Tomori-A7-R11.brd
+      - run: python3 tools/ci/check_service_port.py hardware/A7/Tomori-A7-R11.brd
+
+  avr:
+    name: AVR build, watchdog and update recovery
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils-avr
+          rustup toolchain install nightly-2026-06-01 --profile minimal --component rust-src
+          rustup update stable --no-self-update
+          npm install --prefix "$RUNNER_TEMP/a7-avr" --ignore-scripts --no-audit --no-fund avr8js@0.21.0
+          echo "A7_AVR8JS=$RUNNER_TEMP/a7-avr/node_modules/avr8js" >> "$GITHUB_ENV"
+      - run: python3 tools/ci/verify.py avr
+      - name: Compare the three rebuilt images with the checked-in firmware
+        run: |
+          git diff --exit-code -- work/A7-routing/rust/dist/tomori-a7-attiny1616.hex \
+            work/A7-routing/rust/field-boot/dist/app.hex work/A7-routing/rust/field-boot/dist/boot.hex
+      - name: Upload freshly built firmware for circuit simulation
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: a7-simulated-firmware
+          path: work/A7-routing/rust/dist/tomori-a7-attiny1616.hex
+          if-no-files-found: error
+          retention-days: 7
+
+  circuit:
+    name: Rail sequencing and SAFE LED timing
+    needs: avr
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: a7-simulated-firmware
+          path: work/A7-routing/rust/dist
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ngspice
+          npm install --prefix "$RUNNER_TEMP/a7-avr" --ignore-scripts --no-audit --no-fund avr8js@0.21.0
+          echo "A7_AVR8JS=$RUNNER_TEMP/a7-avr/node_modules/avr8js" >> "$GITHUB_ENV"
+      - run: python3 tools/ci/verify.py analog --board hardware/A7/Tomori-A7-R11.brd
+      - name: Plot simulated card exchange and late host withdrawal
+        run: |
+          python3 -m pip install --disable-pip-version-check --target "$RUNNER_TEMP/a7-plot" matplotlib==3.11.2
+          PYTHONPATH="$RUNNER_TEMP/a7-plot" python3 simulation/hardware/plot_operator.py outputs/ci/operator/operator-summary.json outputs/ci/operator/removal.png
+      - name: Save waveforms and SAFE LED observations
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: a7-circuit-traces
+          path: outputs/ci
+          retention-days: 7
+
+  acceptance:
+    name: R11 circuit requirements
+    needs: circuit
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: a7-circuit-traces
+          path: outputs/ci
+      - run: python3 tools/ci/circuit_acceptance.py outputs/ci hardware/A7/Tomori-A7-R11.brd
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: a7-simulated-firmware
+          path: work/A7-routing/rust/dist
+      - name: Measure hardware requirement coverage
+        if: ${{ !cancelled() && hashFiles('outputs/ci/acceptance.json') != '' }}
+        env:
+          ENFORCE: ${{ inputs.enforce_coverage }}
+        run: |
+          args=()
+          args+=(--drc hardware/A7/Tomori-A7-R11.drc.tsv)
+          if [ "$ENFORCE" = true ]; then args+=(--enforce-target); fi
+          python3 tools/ci/hardware_coverage.py outputs/ci/acceptance.json hardware/A7/Tomori-A7-R11.brd --output outputs/ci/hardware-coverage.json "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: r11-circuit-acceptance
+          path: |
+            outputs/ci/acceptance.json
+            outputs/ci/hardware-coverage.json
+          if-no-files-found: error
+          retention-days: 7

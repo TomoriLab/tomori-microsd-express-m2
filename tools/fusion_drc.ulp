@@ -1,0 +1,9 @@
+if (board) board(B) output("REPORT_PATH", "wt") {
+  printf("checked %d\n", B.checked);
+  B.errors(E)
+    printf("%d\t%d\t%d\t%d\t%.5f\t%.5f\t%s\t%s\n",
+           E.type, E.code, E.state, E.layer, u2mm(E.x), u2mm(E.y), E.description, E.signature);
+  B.signals(S) S.wires(W) if (W.layer == 19)
+    printf("AIR\t%s\t%.5f\t%.5f\t%.5f\t%.5f\n",
+           S.name, u2mm(W.x1), u2mm(W.y1), u2mm(W.x2), u2mm(W.y2));
+}

@@ -1,0 +1,26 @@
+name: Read-only A7 physical bench
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tomori-a7-physical-bench
+  cancel-in-progress: false
+
+jobs:
+  physical:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    environment: tomori-a7-bench
+    runs-on: [self-hosted, linux, tomori-a7]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the read-only inventory command
+        run: cargo build --release --locked --manifest-path tools/tomorisdctl/Cargo.toml --target-dir "$RUNNER_TEMP/tomori-cli"
+      - name: Compare the connected unit and card to the bench configuration
+        run: python3 -I -B tools/ci/bench.py "$RUNNER_TEMP/tomori-cli/release/tomorisdctl"

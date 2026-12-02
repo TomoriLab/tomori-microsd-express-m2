@@ -1,0 +1,23 @@
+[package]
+name = "tomori-field-boot"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+tomori-a7 = { path = ".." }
+
+[features]
+device = []
+
+[[bin]]
+name = "tomori-field-boot"
+path = "src/main.rs"
+required-features = ["device"]
+test = false
+
+[profile.release]
+opt-level = "z"
+codegen-units = 1
+lto = true
+panic = "abort"

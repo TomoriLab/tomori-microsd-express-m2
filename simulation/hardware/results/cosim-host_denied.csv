@@ -1,0 +1,15 @@
+time_ms,event,host_power_off,mcu_v,perst_n_v,refclk_enable_v,card18_v,card33_v,safe_led,detail
+0,start,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,powered operating point; host PERST# already released
+94.1184,upstream_link_enable,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,
+180,button_contact_closed,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled contact bounce
+180.35,button_contact_open,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled contact bounce
+180.85,button_contact_closed,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled contact bounce
+181.15,button_contact_open,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled contact bounce
+182,button_contact_closed,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled contact bounce
+215.154,attention_assert,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,PC2 open drain
+279.404,host_no_approval,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,P1 slot power remains on
+290,button_contact_open,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled contact bounce
+290.3,button_contact_closed,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled contact bounce
+291,button_contact_open,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled contact bounce
+321.8568,attention_release,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,
+650,end,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,bounded observation

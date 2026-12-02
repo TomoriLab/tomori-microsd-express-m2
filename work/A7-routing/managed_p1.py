@@ -17,7 +17,7 @@ def select_managed_p1(bus):
     # Preserve every other field in the register. P0 0x50c[2] is excluded
     # from this sequence by the transparent-mode access table.
     value = read32(bus, 1, 0x7c)
-    # Match the complete bench profile accepted by a7_configure.h.
+    # Match the bench profile checked by the Rust controller before opening the link.
     expected = (1 << 19) | (1 << 15) | (18 << 7) | 0x43
     if (value & ~0x20) != expected:
         return False

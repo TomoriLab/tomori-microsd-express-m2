@@ -1,0 +1,27 @@
+time_ms,event,host_power_off,mcu_v,perst_n_v,refclk_enable_v,card18_v,card33_v,safe_led,detail
+0,start,0,3.245176,1.79049,1.65559,1.79049,3.236336,0,powered operating point; host PERST# already released
+94.1184,upstream_link_enable,0,3.245176,1.79049,1.65559,1.79049,3.236336,0,
+180,button_contact_closed,0,3.245176,1.79049,1.65559,1.79049,3.236336,0,modeled contact bounce
+180.35,button_contact_open,0,3.245176,1.79049,1.65559,1.79049,3.236336,0,modeled contact bounce
+180.85,button_contact_closed,0,3.245176,1.79049,1.65559,1.79049,3.236336,0,modeled contact bounce
+181.15,button_contact_open,0,3.245176,1.79049,1.65559,1.79049,3.236336,0,modeled contact bounce
+182,button_contact_closed,0,3.245176,1.79049,1.65559,1.79049,3.236336,0,modeled contact bounce
+215.154,attention_assert,0,3.245176,1.79049,1.65559,1.79049,3.236336,0,PC2 open drain
+279.404,host_slot_off,1,3.245176,1.79049,1.65559,1.79049,3.236336,0,modeled host writes P1 Slot Control.PowerControllerControl
+280.134,analog_reset_low,1,3.245176,0.65,1.65559,1.79049,3.236336,0,threshold=0.65
+280.134,slot_power_io_off,1,3.245176,0.384817,1.65559,1.79049,3.236336,0,ngspice HP power transition
+280.1478,mcu_guard_sample,1,3.24503,0.007295,1.65554,1.790435,3.23619,0,PC0/PC1=2
+280.155464,analog_clock_low,1,3.245031,0.007295,0.6,1.790414,3.23619,0,threshold=0.6
+280.155499,analog_isolated,1,3.245031,0.007295,0.181754,1.790412,3.23619,0,threshold=0.5
+280.333624,analog_rail18_low,1,3.253314,0.00008,0.000159,0.039063,3.177014,0,threshold=0.0390625
+280.334057,analog_keep33_low,1,3.254052,0.000077,0.000154,0.037927,3.122424,0,threshold=0.65
+280.405874,analog_rail33_low,1,3.264911,0.000001,0.000001,0.000286,0.039062,0,threshold=0.0390625
+284.0232,mcu_host_off_received,1,3.264911,0,0,0,0,0,last byte received and STOP observed
+284.0772,mcu_guard_sample,1,3.264911,0,0,0,0,0,PC0/PC1=0
+284.1651,adc_first_low,1,3.264911,0,0,0,0,0,card18_v code=0
+284.3088,adc_first_low,1,3.264911,0,0,0,0,0,card33_v code=0
+290,button_contact_open,1,3.264911,0,0,0,0,0,modeled contact bounce
+290.3,button_contact_closed,1,3.264911,0,0,0,0,0,modeled contact bounce
+291,button_contact_open,1,3.264911,0,0,0,0,0,modeled contact bounce
+317.796,attention_release,1,3.264911,0,0,0,0,0,
+650,end,1,3.264911,0,0,0,0,0,bounded observation

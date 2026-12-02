@@ -1,0 +1,28 @@
+{
+  "factory_release": 1,
+  "field_release": 2,
+  "authentication": "Authenticated release 2",
+  "previous_app_sha256": "b7114015e0293980810e6ecae6de64842c3a35f252af740fcac744ea41c2f868",
+  "accepted_app_sha256": "2ced7c886fd18803a74688850e0f3d62eead281d24485c26cf0c3e3b88e863ff",
+  "switch_autoload_preserved": true,
+  "rust_engine": {
+    "application_verified": true,
+    "boot_preserved": true,
+    "factory_marker_preserved": true,
+    "journal_verified": true,
+    "power_cut": false,
+    "differing_pages": 117,
+    "page_writes": 117,
+    "journal_byte_writes": 70
+  },
+  "power_loss_recovery": {
+    "application_verified": true,
+    "boot_preserved": true,
+    "factory_marker_preserved": true,
+    "journal_verified": true,
+    "power_cut": true,
+    "differing_pages": 117,
+    "page_writes": 118,
+    "journal_byte_writes": 70
+  }
+}
