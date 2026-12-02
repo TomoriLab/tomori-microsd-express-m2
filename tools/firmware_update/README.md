@@ -47,4 +47,4 @@ $env:A7_AVRDUDE = (Get-Command avrdude).Source
 python -m unittest discover -v -s tools/firmware_update
 ```
 
-R9의 `BOOTEND=0` 프로필에서는 MCU가 자신의 플래시를 다시 쓸 수 없다. 카드 쪽 NVMe 펌웨어 명령은 삽입한 카드의 컨트롤러로 전달된다. 현 보드에서 호스트 업데이트를 개발할 후보는 PI7C9X3G606GP의 EEPROM 접근 레지스터(308h/30Ch)를 통해 U2의 자동 설정 영역 밖에 이미지를 준비하는 방식이다. 이 방식에는 공장에서 별도 설치한 보호 부트로더와 애플리케이션 재배치가 필요하다. 호스트와 MCU의 접근 중재, 링크 차단 상태에서 읽기, 이미지 인증 및 쓰기 중단 후 재개는 아직 검증되지 않았다. [Microchip 플래시 구획](https://onlinedocs.microchip.com/oxy/GUID-0C3C265C-AFB6-478C-B6A9-8AC603D91B04-en-US-3/GUID-664B694E-661D-43E1-882D-EFE133CE52A3.html) · [Diodes EEPROM 제어 레지스터](https://www.diodes.com/datasheet/download/PI7C9X3G606GP.pdf#page=104)
+기존 R9의 `BOOTEND=0` 프로필에서는 MCU가 자신의 플래시를 다시 쓸 수 없다. 카드 쪽 NVMe 펌웨어 명령은 삽입한 카드의 컨트롤러로 전달된다. [현장 업데이트용 구성](../field_update/README.md)은 공장에서 별도 Rust 부트로더를 설치하고 앱을 재배치한다. 두 프로필의 플래시 배치와 퓨즈가 다르므로 이 UPDI 도구는 현장 업데이트 프로필로 설정된 칩의 기록을 거부한다. [Microchip ATtiny1616 데이터시트](https://www.microchip.com/content/dam/mchp/documents/MCU08/ProductDocuments/DataSheets/ATtiny1614-16-17-DataSheet-DS40002204A.pdf) · [Diodes EEPROM 제어 레지스터](https://www.diodes.com/datasheet/download/PI7C9X3G606GP.pdf#page=104)

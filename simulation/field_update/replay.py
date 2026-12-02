@@ -1,0 +1,76 @@
+"""Exercise the field-update package, staging tool and Rust boot decision with disposable files."""
+
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+
+ROOT = Path(__file__).resolve().parents[2]
+TOOLS = ROOT / "tools/field_update"
+FIRMWARE = ROOT / "work/A7-routing/rust/field-boot"
+sys.path.insert(0, str(TOOLS))
+import field_image
+
+
+def run(*args):
+    return subprocess.run([str(arg) for arg in args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def replay(base_app):
+    boot = FIRMWARE / "dist/boot.hex"
+    app = FIRMWARE / "dist/app.hex"
+    if not all(path.is_file() for path in (boot, app, base_app)):
+        raise ValueError("build field-boot/build.ps1 -ValidationBaseline before running this test")
+    with tempfile.TemporaryDirectory(prefix="tomori-field-update-") as directory:
+        temp = Path(directory)
+        keyfile, factory, release, spi = (temp / name for name in ("key", "factory.zip", "release.t7u", "switch.bin"))
+        packer = [sys.executable, TOOLS / "field_image.py"]
+        run(*packer, "new-key", "--out", keyfile)
+        run(*packer, "factory", "--key-file", keyfile, "--boot", boot, "--app", base_app,
+            "--release", "1", "--out", factory)
+        with zipfile.ZipFile(factory) as archive:
+            (temp / "flash.bin").write_bytes(archive.read("flash.bin"))
+            (temp / "journal.bin").write_bytes(archive.read("internal-eeprom.bin"))
+        run(*packer, "pack", "--key-file", keyfile, "--app", app, "--release", "2", "--out", release)
+        verified = run(*packer, "verify", "--key-file", keyfile, release)
+        template = (ROOT / "work/A7-routing/a7_eeprom_bench_only.bin").read_bytes()
+        spi.write_bytes(field_image.reserved_switch_image(template))
+        before = spi.read_bytes()
+        report = json.loads(run(sys.executable, TOOLS / "host.py", "stage-image", spi, release))
+        staged = spi.read_bytes()
+        unchanged = staged[:0x100] == before[:0x100] and staged[0x140:0x200] == before[0x140:0x200]
+        if not unchanged or staged[0x200 + field_image.APP_SIZE:] != before[0x200 + field_image.APP_SIZE:]:
+            raise RuntimeError("SPI bytes outside the package area changed")
+        blob = release.read_bytes()
+        if staged[0x100:0x140] != blob[:64] or staged[0x200:0x200 + field_image.APP_SIZE] != blob[64:]:
+            raise RuntimeError("physical-format SPI fixture does not contain the exact staged update")
+        original = (temp / "flash.bin").read_bytes()[field_image.APP_BASE:]
+        if original == blob[64:]:
+            raise RuntimeError("the factory and candidate apps must be different executable builds")
+        runner = temp / ("engine-replay.exe" if sys.platform == "win32" else "engine-replay")
+        run("rustc", "--edition=2021", "-O", Path(__file__).with_name("engine_replay.rs"), "-o", runner)
+        engine_args = (runner, keyfile, temp / "flash.bin", temp / "journal.bin", spi, release)
+        trace = json.loads(run(*engine_args))
+        interrupted = json.loads(run(*engine_args, "--cut"))
+        return {"factory_release": 1, "field_release": report["release"], "authentication": verified,
+                "previous_app_sha256": sha256(original).hexdigest(),
+                "accepted_app_sha256": sha256(blob[64:]).hexdigest(),
+                "switch_autoload_preserved": True, "rust_engine": trace,
+                "power_loss_recovery": interrupted}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline-app", type=Path, default=FIRMWARE / "target/validation/baseline-app.hex")
+    args = parser.parse_args()
+    try:
+        print(json.dumps(replay(args.baseline_app), indent=2))
+    except subprocess.CalledProcessError as exc:
+        sys.exit(f"{exc}\n{exc.stdout}{exc.stderr}")
+    except (OSError, ValueError, RuntimeError) as exc:
+        sys.exit(f"Field update replay failed: {exc}")

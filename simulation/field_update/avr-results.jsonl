@@ -1,0 +1,2 @@
+{"name":"normal","entered":true,"cycles":5227187,"milliseconds":1568.16,"spiWordReads":0,"flashPages":0,"minimumSampledSP":15599,"maximumWdtGapMs":22.03}
+{"name":"real-update","entered":true,"cycles":699101518,"milliseconds":209730.46,"spiWordReads":8767,"flashPages":117,"minimumSampledSP":15599,"maximumWdtGapMs":27.22}

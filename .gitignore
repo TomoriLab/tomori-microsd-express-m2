@@ -13,6 +13,7 @@
 !/work/A7-routing/managed_p1.py
 !/work/A7-routing/a7_eeprom_bench_only.bin
 **/target/
+/work/A7-routing/rust/field-boot/dist/*.bin
 **/__pycache__/
 *.obj
 *.bak

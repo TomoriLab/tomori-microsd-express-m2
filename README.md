@@ -46,7 +46,9 @@ cargo test --locked --manifest-path work/A7-routing/rust/Cargo.toml
 
 Binutils가 PATH에 없으면 빌드 스크립트에 `-AvrBin`으로 실행 파일 디렉터리를 지정합니다. 스크립트는 링크 입력과 미해결 심볼을 확인하고 [개발용 Intel HEX](work/A7-routing/rust/dist/tomori-a7-attiny1616.hex)의 모든 플래시 바이트를 ELF와 대조합니다. 실기에서의 온도 제어와 전원 차단 타이밍은 미검증입니다.
 
-R9 제어기 업데이트에는 조립 전 UPDI 지그와 [펌웨어 업데이트 도구](tools/firmware_update/README.md)를 사용합니다. 도구는 대상 칩과 기존 플래시를 확인한 뒤 원본을 백업하고 쓰기 결과를 대조합니다. 조립 후에는 U40의 PA0/UPDI가 후면 19번 납땜 랜드에만 있어 현미경 프로브 접촉이 필요하며 실물 접촉성은 미검증입니다. M.2 또는 ORICO를 통한 사용자 업데이트는 지원하지 않습니다.
+기존 단일 앱을 탑재한 R9의 [UPDI 서비스 도구](tools/firmware_update/README.md)는 대상 칩과 기존 플래시를 확인한 뒤 원본을 백업하고 쓰기 결과를 대조합니다. 조립 후에는 U40의 PA0/UPDI가 후면 19번 납땜 랜드에만 있어 현미경 프로브 접촉이 필요하며 실물 접촉성은 미검증입니다.
+
+[지그 없는 현장 업데이트](tools/field_update/README.md)는 제조 때 별도 Rust 부트로더와 기기별 키를 넣는 구성입니다. Linux 전송기가 빈 보드의 SPI EEPROM에 이미지를 저장하면 다음 콜드 부팅에서 제어기가 인증하고 앱을 기록합니다. 실물 쓰기를 허용하려면 스위치 EEPROM 접근 방식과 기기 식별자를 확인한 공장 검증 기록이 필요합니다.
 
 [HEX 회귀 테스트](work/A7-routing/rust/src/tests/watchdog_timing.cjs)는 Node.js와 avr8js 0.21.0을 사용합니다. `A7_AVR8JS`에 설치된 패키지 경로를 지정하거나 Node의 일반 모듈 경로에 패키지를 둡니다. 리셋과 인터럽트 벡터 31개, 지연 시간, I²C 클록 지연 중 열 제어 및 완료 LED 동작을 검사합니다.
 
