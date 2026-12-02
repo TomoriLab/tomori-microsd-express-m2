@@ -58,7 +58,7 @@ function checkVectorsAndDelays(flash) {
 }
 
 function loadFlash(filename) {
-    const flash = new Uint8Array(16384);
+    const flash = new Uint8Array(16384).fill(0xff);
     for (const line of fs.readFileSync(filename, "utf8").trim().split(/\s+/)) {
         assert.equal(line[0], ":");
         const record = Buffer.from(line.slice(1), "hex");

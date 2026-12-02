@@ -1,0 +1,179 @@
+{
+  "solver": "******\n** ngspice-41 : Circuit level simulation program\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2023, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at https://ngspice.sourceforge.io/bugrep.html\n** Creation Date: Aug 15 2023   23:22:03\n******",
+  "board_sha256": "204c65e0996dca684d1965c86c8b130538aa1568131ddc77c58b3eea450973a4",
+  "template_sha256": "9ff8e912c506c21af5f3dffc4cb655fe52bb4c3b42ff3933bf8e906b7b8d5db4",
+  "design_values_si": {
+    "R2": 4700.0,
+    "R3": 4700.0,
+    "R4": 2200.0,
+    "R10": 330.0,
+    "R11": 2200.0,
+    "R12": 27000.0,
+    "R13": 10000.0,
+    "R14": 10000.0,
+    "R15": 240000.0,
+    "R16": 10000.0,
+    "C21": 2.2000000000000003e-09,
+    "C22": 1e-08,
+    "C62": 2.2000000000000003e-09,
+    "R66": 10000.0,
+    "R44": 10000.0,
+    "R45": 10000.0,
+    "R46": 10000.0,
+    "R47": 10000.0,
+    "RAD18": 20000.0,
+    "RAD33": 20000.0
+  },
+  "nominal_capacitors_f": {
+    "cm2": {
+      "C61": 1e-06
+    },
+    "cprotected": {
+      "C3": 4.7e-06,
+      "C7": 1.0000000000000001e-07,
+      "C9": 1.0000000000000001e-07,
+      "C10": 1.0000000000000001e-07,
+      "C16": 1e-06,
+      "C54": 2.2e-05,
+      "C40": 1.0000000000000001e-07,
+      "C41": 1.0000000000000001e-07,
+      "C42": 1.0000000000000001e-07,
+      "C43": 1.0000000000000001e-07,
+      "C50": 2.2e-06,
+      "C63": 1.0000000000000001e-07,
+      "C64": 1.0000000000000001e-07,
+      "C65": 1.0000000000000001e-07,
+      "C66": 1.0000000000000001e-07,
+      "C4": 9.999999999999999e-06
+    },
+    "chold": {
+      "C8": 1.0000000000000001e-07,
+      "C19": 1.0000000000000001e-07,
+      "C20": 1.0000000000000001e-07,
+      "C27": 9.999999999999999e-06,
+      "C28": 9.999999999999999e-06,
+      "C29": 1.0000000000000001e-07,
+      "C23": 1.0000000000000001e-07,
+      "C24": 1.0000000000000001e-07,
+      "C25": 1.0000000000000001e-07,
+      "C26": 1.0000000000000001e-07
+    },
+    "cboard18": {
+      "C5": 1.0000000000000001e-07,
+      "C18": 1.0000000000000001e-07,
+      "C12": 1.0000000000000001e-07,
+      "C15": 1e-06,
+      "C17": 2.2e-05
+    },
+    "cboard33": {
+      "C6": 1.0000000000000001e-07,
+      "C14": 1e-06
+    }
+  },
+  "scenarios": {
+    "clean_eject": {
+      "rows": 10478,
+      "sha256": "74420de5eb2c662ceb8e2da944d461370745d2c0adc1884bb024c9cd21bbc362",
+      "parameters_si": {
+        "rsource": 0.1,
+        "base_ohm": 12,
+        "rcb_tau": 2.17e-07,
+        "lout": 4.7e-07,
+        "ccard18": 4.7e-06,
+        "ccard33": 4.7e-06,
+        "load18": 100.0,
+        "load33": 100.0,
+        "idis": 0.2,
+        "vos": 0.0,
+        "cm2": 8e-07,
+        "cprotected": 3.2800000000000004e-05,
+        "chold": 1.664e-05,
+        "cboard18": 1.864e-05,
+        "cboard33": 8.8e-07
+      },
+      "command_fall_times_s": {
+        "power": 0.005,
+        "reset": 0.005,
+        "clock": 0.005
+      }
+    },
+    "loaded_eject": {
+      "rows": 10380,
+      "sha256": "5104b4270b55e4d1da65d59394e59023a19c058a4eb51cf662cc376aa3a70f67",
+      "parameters_si": {
+        "rsource": 0.1,
+        "base_ohm": 12,
+        "rcb_tau": 2.17e-07,
+        "lout": 4.7e-07,
+        "ccard18": 4.7e-05,
+        "ccard33": 0.0001,
+        "load18": 12.0,
+        "load33": 22.0,
+        "idis": 0.075,
+        "vos": -0.012,
+        "cm2": 1e-06,
+        "cprotected": 4.1e-05,
+        "chold": 2.0799999999999997e-05,
+        "cboard18": 2.33e-05,
+        "cboard33": 1.1e-06
+      },
+      "command_fall_times_s": {
+        "power": 0.005,
+        "reset": 0.00506,
+        "clock": 0.00508
+      }
+    },
+    "fast_eject": {
+      "rows": 10491,
+      "sha256": "94c79961c84da65a153cf42c582a3694c963fdab02d0e24c0d474c9e72a1c5aa",
+      "parameters_si": {
+        "rsource": 0.1,
+        "base_ohm": 12,
+        "rcb_tau": 2.17e-07,
+        "lout": 4.7e-07,
+        "ccard18": 1e-07,
+        "ccard33": 4.7e-07,
+        "load18": 20.0,
+        "load33": 33.0,
+        "idis": 0.4,
+        "vos": 0.012,
+        "cm2": 6.5e-07,
+        "cprotected": 2.665e-05,
+        "chold": 1.352e-05,
+        "cboard18": 1.5145000000000002e-05,
+        "cboard33": 7.15e-07
+      },
+      "command_fall_times_s": {
+        "power": 0.005,
+        "reset": 0.005,
+        "clock": 0.005
+      }
+    },
+    "brownout": {
+      "rows": 10311,
+      "sha256": "159a08840cf5111d839ecfc12da34820eef6e4075544acf1fb65f514826e2f0a",
+      "parameters_si": {
+        "rsource": 0.1,
+        "base_ohm": 12,
+        "rcb_tau": 2.17e-07,
+        "lout": 4.7e-07,
+        "ccard18": 4.7e-06,
+        "ccard33": 4.7e-06,
+        "load18": 100.0,
+        "load33": 100.0,
+        "idis": 0.2,
+        "vos": 0.0,
+        "cm2": 8e-07,
+        "cprotected": 3.2800000000000004e-05,
+        "chold": 1.664e-05,
+        "cboard18": 1.864e-05,
+        "cboard33": 8.8e-07
+      },
+      "command_fall_times_s": {
+        "power": null,
+        "reset": null,
+        "clock": null
+      }
+    }
+  }
+}

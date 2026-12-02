@@ -1,0 +1,117 @@
+Tomori A7 R9 slot shutdown / rail brownout envelope
+* @PARAMS@ is replaced by CLI scenario parameters, SPICE SI units.
+@PARAMS@
+.options method=gear reltol=2e-4 abstol=1e-10 vntol=2e-6 itl4=100
+.func edge(x,w) {0.5*(1+tanh(x/w))}
+* TPS3808 assertion only. Time to 50% approximates SENSE and MR propagation
+* separately for the falling step; startup/release is outside this experiment.
+.subckt supervisor sense mr vdd od params: trip=3.07
+Bs senseok 0 V=edge(V(sense)-trip,.01)
+Bm mrok 0 V=edge(V(mr)-.3*V(vdd),.012)
+Rs senseok sdelay 1k
+Cs sdelay 0 28.85n
+Rm mrok mdelay 1k
+Cm mdelay 0 .2164n
+Bpull od 0 I=V(od)*edge(.5-min(V(sdelay),V(mdelay)),.002)/9
+.ends supervisor
+* PWL sources test the *outputs* of a host/switch slot controller. Start already powered.
+Vhost supply 0 @INPUT@
+Rsource supply m2 {rsource}
+C61 m2 0 {cm2}
+Vpwr hoston 0 @POWER@
+Vreset rstcmd 0 @RESET@
+Vclk clkcmd 0 @CLOCK@
+
+* U47 TPS259474L, 28.3m typical; dynamic reverse branch emulates fast BFET turnoff.
+* Enforce no DC reverse conduction in settled state. Closed-loop linear ORing dynamics,
+* BFET gate waveforms and source inductance are not vendor characterized here.
+Ben inpermit 0 V=edge(V(m2)-2.65,.04)*edge(V(m2,protected)+.0293,.002)
+Rbfet inpermit gate 1k
+Cbfet gate 0 {rcb_tau/1k}
+Bforward m2 transfer I=max(V(m2,transfer),0)*edge(V(m2)-2.65,.04)/.0283
+Breverse m2 transfer I=min(V(m2,transfer),0)*V(gate)/.0283 + min(V(m2,transfer),0)/1.5e6
+Vefuse transfer protected 0
+Cprotected protected 0 {cprotected}
+* Aggregate switch/MCU and auxiliaries, resistive load chosen for this scenario.
+Rbase protected 0 {base_ohm}
+* U14 CE=VOUT, ST=GND. Reverse-off-state leakage proxy, no sub-us controller model.
+Bhold protected hold I=max(V(protected,hold),0)/.091+min(V(protected,hold),0)/6.6e6
+Chold hold 0 {chold}
+Rhold hold 0 100k
+
+* U42 combines slot power with a stable inserted card. U3 senses actual M.2 VIN.
+* U3/U5/U7/U12 open-drain reset assertions -> bounded first-order edge model.
+Brun run_ok 0 V=V(protected)*V(hoston)
+Xsup3 m2 run_ok hold en33 supervisor trip=3.07
+R2 hold en33 @R2@
+R13 en33 reset_guard @R13@
+C21 reset_guard 0 @C21@
+Ballowclk allowclk 0 V=V(hold)*edge(V(reset_guard)-.38*V(hold),.018)
+R14 allowclk clock_guard @R14@
+C22 clock_guard 0 @C22@
+Ballow18 allow18 0 V=V(hold)*edge(V(clock_guard)-.38*V(hold),.018)
+* U5 senses CARD_3V3 and /MR=ALLOW18; open-drain drives the buck EN from R3.
+Xsup5 card33 allow18 protected en18 supervisor trip=3.07
+R3 protected en18 @R3@
+* U48 -> U8 open drain, U10 and U7 also wired AND into card PERST#.
+Bpermit reset_permission 0 V=V(protected)*V(rstcmd)*V(clkcmd)
+Brst perst 0 I=V(perst)*(1-edge(V(reset_permission)-.9,.03)*edge(V(en33)-.9,.03))/9
+Xsup7 card18 en18 protected perst supervisor trip=1.67
+R4 card18 perst @R4@
+Cperst perst 0 20p
+
+* U49/R66/C62/U50 gate the switch clock permission independently of EN33 decay.
+Bu49 regclk 0 V=V(protected)*V(clkcmd)
+R66 regclk clkrc @R66@
+C62 clkrc 0 @C62@
+Bu51 relclk 0 V=V(protected)*edge(V(clkrc)-.38*V(protected),.018)*edge(V(allowclk)-1.0,.025)
+Xsup12 card18 relclk hold clkvalid supervisor trip=1.67
+R11 card18 clkvalid @R11@
+R12 clkvalid 0 @R12@
+* TMUX136 /EN=0; SEL low connects COM to unused A, SEL high to the card (B).
+* Report -1 when supply/SEL is outside supported logic levels.
+Bisol isolated 0 V=ternary_fcn(V(hold)<2.3,-1,ternary_fcn(V(clkvalid)<.6,1,ternary_fcn(V(clkvalid)>1.3,0,-1)))
+
+* U15 TLV3012, nominal 1.242 V reference, R15/R16 comparator divider.
+Breference ref 0 V=min(1.242,max(V(hold)-.1,0))
+R15 ref dref @R15@
+R16 dref 0 @R16@
+Bcomp comparator 0 V=V(hold)*edge(V(card18,dref)-vos,.0015)
+Rcomp comparator above 1k
+Ccomp above 0 8.65n
+* U16 three-input OR. State of control silicon below minimum supply is undefined.
+Bkeep keep33 0 V=V(hold)*edge(max(max(V(en33),V(en18)),V(above))-.45*V(hold),.02)
+* U4 TPS22919, QOD tied to VOUT. Body path is an approximate PMOS diode.
+Bload protected card33 I=V(protected,card33)*edge(V(keep33)-.9,.03)/.09
+Bqod card33 0 I=max(V(card33),0)*(1-edge(V(keep33)-.9,.03))*edge(V(protected)-1.6,.05)/24
+Dload card33 protected returnpath
+.model returnpath D(is=1e-10 n=1.25 rs=.15)
+Ccard33 card33 0 {cboard33+ccard33}
+Rslot33 card33 0 {load33}
+Radc33 card33 0 @RAD33@
+* U1 TPS6282518: averaged regulated output, output discharge only with VIN present.
+* Saturating sink fitted to selected 0.4 V discharge current; shape below is an
+* approximation. Buck body diode and energy drawn from VIN included, not PWM.
+Bdriven buck 0 V=max(min(1.8,V(protected)-.025),0)
+Bswitch buck sw I=V(buck,sw)*edge(V(en18)-.9,.025)*edge(V(protected)-2.4,.05)/.04
+Bpower protected 0 I=max(V(buck,sw),0)*edge(V(en18)-.9,.025)*edge(V(protected)-2.4,.05)*V(buck)/(.04*.9*max(V(protected),.5))
+Bdis sw 0 I=min(max(V(sw),0)/.4,1)*idis*(1-edge(V(en18)-.9,.025))*edge(V(protected)-2.4,.05)
+Dsw sw protected returnpath
+Dlow 0 sw returnpath
+* Lumped switch-node parasitic capacitance, not a measured package value.
+Csw sw 0 50p
+L1 sw ind {lout}
+Rdcr ind card18 .06
+Ccard18 card18 0 {cboard18+ccard18}
+Rslot18 card18 0 {load18}
+R10 card18 0 @R10@
+Radc18 card18 0 @RAD18@
+.nodeset v(protected)=3.28 v(card18)=1.8 v(card33)=3.27 v(hold)=3.28 v(keep33)=3.28 v(en33)=3.28 v(en18)=3.28
+.control
+set wr_singlescale
+set numdgt=10
+tran 2u 30m 0 3u
+wrdata waveform.txt v(m2) v(protected) v(hold) v(hoston) v(rstcmd) v(clkcmd) v(perst) v(clkvalid) v(isolated) v(card18) v(card33) v(keep33) i(Vefuse)
+quit
+.endc
+.end

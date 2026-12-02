@@ -4,5 +4,7 @@
 *.rs text eol=lf
 *.tsv text eol=lf
 *.hex text eol=lf
+*.sh text eol=lf
+*.cir text eol=lf
 *.bin binary
 *.png binary

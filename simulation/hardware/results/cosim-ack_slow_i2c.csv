@@ -1,0 +1,26 @@
+time_ms,event,host_power_off,mcu_v,perst_n_v,refclk_enable_v,card18_v,card33_v,safe_led,detail
+0,start,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,powered operating point; host PERST# already released
+94.1184,upstream_link_enable,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,
+180,button_contact_closed,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled contact bounce
+180.35,button_contact_open,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled contact bounce
+180.85,button_contact_closed,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled contact bounce
+181.15,button_contact_open,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled contact bounce
+182,button_contact_closed,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled contact bounce
+232.7076,attention_assert,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,PC2 open drain
+290,button_contact_open,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled contact bounce
+290.3,button_contact_closed,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled contact bounce
+291,button_contact_open,0,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled contact bounce
+296.9576,host_slot_off,1,3.259096,1.797642,1.662204,1.797642,3.256151,0,modeled host writes P1 Slot Control.PowerControllerControl
+297.6876,analog_reset_low,1,3.259096,0.65,1.662204,1.797642,3.256151,0,threshold=0.65
+297.6876,slot_power_io_off,1,3.259096,0.411676,1.662204,1.797642,3.256151,0,ngspice HP power transition
+297.709058,analog_isolated,1,3.25895,0.007324,0.834739,1.79758,3.256005,0,threshold=0.5
+297.709066,analog_clock_low,1,3.25895,0.007324,0.6,1.797579,3.256005,0,threshold=0.6
+297.9177,mcu_guard_sample,1,3.260755,0.001552,0.003097,0.760351,3.257808,0,PC0/PC1=0
+298.062075,analog_keep33_low,1,3.261446,0.000087,0.000174,0.042742,3.22613,0,threshold=0.65
+298.066269,analog_rail18_low,1,3.26292,0.00008,0.000159,0.039063,3.118219,0,threshold=0.0390625
+298.538833,analog_rail33_low,1,3.264911,0,0,0.000001,0.039062,0,threshold=0.0390625
+313.7061,mcu_host_off_received,1,3.264911,0,0,0,0,0,last byte received and STOP observed
+313.848,adc_first_low,1,3.264911,0,0,0,0,0,card18_v code=0
+313.9917,adc_first_low,1,3.264911,0,0,0,0,0,card33_v code=0
+345.8196,attention_release,1,3.264911,0,0,0,0,0,
+650,end,1,3.264911,0,0,0,0,0,bounded observation

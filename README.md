@@ -46,10 +46,16 @@ cargo test --locked --manifest-path work/A7-routing/rust/Cargo.toml
 
 Binutils가 PATH에 없으면 빌드 스크립트에 `-AvrBin`으로 실행 파일 디렉터리를 지정합니다. 스크립트는 링크 입력과 미해결 심볼을 확인하고 [개발용 Intel HEX](work/A7-routing/rust/dist/tomori-a7-attiny1616.hex)의 모든 플래시 바이트를 ELF와 대조합니다. 실기에서의 온도 제어와 전원 차단 타이밍은 미검증입니다.
 
-U40의 PA0/UPDI(19번 패드)는 이 설계에서 외부로 배선되지 않았습니다. 조립 전 ATtiny1616에 펌웨어를 기록해야 합니다.
+R9 제어기 업데이트에는 조립 전 UPDI 지그와 [펌웨어 업데이트 도구](tools/firmware_update/README.md)를 사용합니다. 도구는 대상 칩과 기존 플래시를 확인한 뒤 원본을 백업하고 쓰기 결과를 대조합니다. 조립 후에는 U40의 PA0/UPDI가 후면 19번 납땜 랜드에만 있어 현미경 프로브 접촉이 필요하며 실물 접촉성은 미검증입니다. M.2 또는 ORICO를 통한 사용자 업데이트는 지원하지 않습니다.
 
 [HEX 회귀 테스트](work/A7-routing/rust/src/tests/watchdog_timing.cjs)는 Node.js와 avr8js 0.21.0을 사용합니다. `A7_AVR8JS`에 설치된 패키지 경로를 지정하거나 Node의 일반 모듈 경로에 패키지를 둡니다. 리셋과 인터럽트 벡터 31개, 지연 시간, I²C 클록 지연 중 열 제어 및 완료 LED 동작을 검사합니다.
 
 ```powershell
 node work/A7-routing/rust/src/tests/watchdog_timing.cjs work/A7-routing/rust/dist/tomori-a7-attiny1616.hex work/A7-routing/a7_eeprom_bench_only.bin
 ```
+
+## 호스트 및 전원 시뮬레이션
+
+[Linux/QEMU 실험](simulation/qemu/README.md)에서 사용이 끝난 파일시스템을 마운트 해제한 뒤 버튼 이벤트, 슬롯 전원 차단 명령, 재삽입 및 데이터 해시 일치를 확인했습니다. [어댑터 제품명 검토](docs/pci-device-name.md)는 세 운영체제에서 표시할 수 있는 이름과 Linux 게스트에서 재현한 범위를 설명합니다.
+
+[회로·펌웨어 연동 실험](simulation/hardware/analog.md)에서는 R9 배선과 부품값으로 만든 ngspice 파형을 실제 Rust 빌드의 AVR 명령어 모델에 입력했습니다. 정상 제거에서도 제어기가 중간 방전 상태를 놓치면 완료 LED가 꺼진 채 남습니다. 입력 전원 급락 조건에서는 두 레일의 방전 순서가 역전됐습니다.
