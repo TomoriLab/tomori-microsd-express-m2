@@ -9,6 +9,9 @@ import sys
 import tempfile
 
 from check_board import check
+from check_mechanical import check as check_mechanical
+from check_pcie import check as check_pcie
+from check_power import check as check_power
 
 ROOT = Path(__file__).resolve().parents[2]
 FW = Path("work/A7-routing/rust")
@@ -36,8 +39,11 @@ def software():
         raise RuntimeError("CLI adapter listing schema mismatch")
 
 
-def board():
-    check(ROOT / BOARD.with_suffix(".sch"), ROOT / BOARD)
+def board(path):
+    check(path.with_suffix(".sch"), path)
+    check_mechanical(path)
+    print("PCIe P/N route metrics:", check_pcie(path))
+    print("Power topology:", check_power(path))
     with tempfile.TemporaryDirectory() as folder:
         generator = Path(folder) / "make_eeprom.py"
         shutil.copyfile(ROOT / EEPROM.parent / generator.name, generator)
@@ -54,13 +60,13 @@ def avr():
         "low-supply", "update", "resume", "real-update")
     run("cargo", "build", "--release", "--locked", "--manifest-path", CLI / "Cargo.toml")
     executable = CLI / "target/release" / ("tomorisdctl.exe" if os.name == "nt" else "tomorisdctl")
-    run(sys.executable, "simulation/field_update/replay.py", "--updater-cli", executable)
+    run(sys.executable, "simulation/field_update/replay.py", "--updater-cli", executable, "--avr-recovery")
 
 
-def analog(output):
+def analog(output, board_path):
     waves = output / "waveforms"
     results = output / "cosim"
-    run(sys.executable, "simulation/hardware/run.py", waves)
+    run(sys.executable, "simulation/hardware/run.py", waves, "--board", board_path)
     run("node", "simulation/hardware/firmware_cosim.cjs", waves, results)
     summary = json.loads((results / "cosim-summary.json").read_text())
     cases = {case["name"]: case for case in summary["cases"]}
@@ -83,18 +89,23 @@ def analog(output):
         raise ValueError("SAFE LED never asserted in the commanded-removal sweep")
     brownout = cases["brownout"]["analog_edges_ms"]
     print("Brownout rail crossings (ms):", brownout["rail18_low"], brownout["rail33_low"])
+    run(sys.executable, "simulation/hardware/run.py", output / "fault-waveforms", "--suite", "faults", "--board", board_path)
+    run("node", "simulation/hardware/firmware_cosim.cjs", output / "fault-waveforms", output / "fault-cosim", "faults")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("suite", choices=["software", "board", "avr", "analog"])
     parser.add_argument("--output", type=Path, default=ROOT / "outputs/ci")
+    parser.add_argument("--board", type=Path, default=ROOT / BOARD)
     args = parser.parse_args()
     os.environ.setdefault("PYTHON", sys.executable)
     if args.suite == "analog":
-        analog(args.output.resolve())
+        analog(args.output.resolve(), args.board.resolve())
+    elif args.suite == "board":
+        board(args.board.resolve())
     else:
-        {"software": software, "board": board, "avr": avr}[args.suite]()
+        {"software": software, "avr": avr}[args.suite]()
 
 
 if __name__ == "__main__":

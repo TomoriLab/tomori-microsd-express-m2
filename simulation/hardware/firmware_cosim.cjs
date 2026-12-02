@@ -242,11 +242,14 @@ function experiment(flash,wave,opts) {
     }};
 }
 
-const [waveDir,outputDir] = process.argv.slice(2);
+const [waveDir,outputDir,suite] = process.argv.slice(2);
 if (!waveDir || !outputDir) throw Error("Expected arguments: <waveform directory> <output directory>");
 const flash=loadFlash(FW);
 const waves={};
-const cases=[
+const cases=suite==="faults" ? [
+    ["buck_stuck_on","buck_stuck_on","eject",0],
+    ["switch33_stuck_on","switch33_stuck_on","eject",0],
+] : [
     ["host_denied","clean_eject","deny",0],["ack_clean","clean_eject","eject",0],
     ["ack_loaded","loaded_eject","eject",0],["ack_fast","fast_eject","eject",0],
     ["ack_slow_i2c","clean_eject","eject",8],["brownout","brownout","brownout",0],
@@ -267,7 +270,7 @@ for(const [name,waveName,mode,stretch] of cases) {
     const {trace,stats}=experiment(flash,wave,config);
     summary.cases.push(stats);
     fs.writeFileSync(path.join(outputDir,"cosim-"+name+".csv"),headings+trace.map(row=>row.join(",")).join("\n")+"\n");
-    if(mode==="eject") {
+    if(mode==="eject" && suite!=="faults") {
         // Vary the software command arrival relative to the independently
         // clocked ADC/I2C loop. Count every sampled phase, including misses.
         const stepMs=stretch?1:0.5, phase=[];

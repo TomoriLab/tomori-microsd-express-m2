@@ -82,8 +82,8 @@ Ccomp above 0 8.65n
 * U16 three-input OR. State of control silicon below minimum supply is undefined.
 Bkeep keep33 0 V=V(hold)*edge(max(max(V(en33),V(en18)),V(above))-.45*V(hold),.02)
 * U4 TPS22919, QOD tied to VOUT. Body path is an approximate PMOS diode.
-Bload protected card33 I=V(protected,card33)*edge(V(keep33)-.9,.03)/.09
-Bqod card33 0 I=max(V(card33),0)*(1-edge(V(keep33)-.9,.03))*edge(V(protected)-1.6,.05)/24
+Bload protected card33 I=V(protected,card33)*edge(@SWITCHEN@-.9,.03)/.09
+Bqod card33 0 I=max(V(card33),0)*(1-edge(@SWITCHEN@-.9,.03))*edge(V(protected)-1.6,.05)/24
 Dload card33 protected returnpath
 .model returnpath D(is=1e-10 n=1.25 rs=.15)
 Ccard33 card33 0 {cboard33+ccard33}
@@ -93,9 +93,9 @@ Radc33 card33 0 @RAD33@
 * Saturating sink fitted to selected 0.4 V discharge current; shape below is an
 * approximation. Buck body diode and energy drawn from VIN included, not PWM.
 Bdriven buck 0 V=max(min(1.8,V(protected)-.025),0)
-Bswitch buck sw I=V(buck,sw)*edge(V(en18)-.9,.025)*edge(V(protected)-2.4,.05)/.04
-Bpower protected 0 I=max(V(buck,sw),0)*edge(V(en18)-.9,.025)*edge(V(protected)-2.4,.05)*V(buck)/(.04*.9*max(V(protected),.5))
-Bdis sw 0 I=min(max(V(sw),0)/.4,1)*idis*(1-edge(V(en18)-.9,.025))*edge(V(protected)-2.4,.05)
+Bswitch buck sw I=V(buck,sw)*edge(@BUCKEN@-.9,.025)*edge(V(protected)-2.4,.05)/.04
+Bpower protected 0 I=max(V(buck,sw),0)*edge(@BUCKEN@-.9,.025)*edge(V(protected)-2.4,.05)*V(buck)/(.04*.9*max(V(protected),.5))
+Bdis sw 0 I=min(max(V(sw),0)/.4,1)*idis*(1-edge(@BUCKEN@-.9,.025))*edge(V(protected)-2.4,.05)
 Dsw sw protected returnpath
 Dlow 0 sw returnpath
 * Lumped switch-node parasitic capacitance, not a measured package value.
@@ -111,7 +111,7 @@ Radc18 card18 0 @RAD18@
 set wr_singlescale
 set numdgt=10
 tran 2u 30m 0 3u
-wrdata waveform.txt v(m2) v(protected) v(hold) v(hoston) v(rstcmd) v(clkcmd) v(perst) v(clkvalid) v(isolated) v(card18) v(card33) v(keep33) i(Vefuse)
+wrdata waveform.txt v(m2) v(protected) v(hold) v(hoston) v(rstcmd) v(clkcmd) v(perst) v(clkvalid) v(isolated) v(card18) v(card33) v(keep33) i(Vefuse) v(above) v(dref)
 quit
 .endc
 .end
