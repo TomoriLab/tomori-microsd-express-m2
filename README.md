@@ -1,5 +1,9 @@
 # Tomori microSD Express M.2
 
+Rust CLI `tomorisdctl list`는 연결된 PCIe 스위치의 포트 구성을 검사해 어댑터 이름 **Tomori microSD Express M.2**와 삽입한 카드 모델을 표시한다. 경로를 미리 등록할 필요가 없다. [CLI 사용법과 운영체제별 식별 범위](docs/pci-device-name.md)
+
+PR마다 Ubuntu 26.04, Windows, macOS에서 CLI와 펌웨어를 시험한다. 회로도·PCB 연결 비교, AVR 명령어 실행, 전원 파형 시뮬레이션과 QEMU 카드 교체도 GitHub Actions에서 실행한다. [시험 항목과 로컬 실행 방법](docs/testing.md)
+
 microSD Express 카드를 PCIe Gen3 x1으로 연결하는 6층 M.2 2280 어댑터입니다. ORICO AAGM2-U4 인클로저와 PC 내부 M.2 슬롯을 대상으로 개발 중입니다.
 
 PCIe 장치 목록에는 PI7C9X3G606GP 브리지와 카드의 NVMe 컨트롤러가 각각 열거됩니다. ATtiny1616은 관리용 I²C에 연결됩니다. 디스크 모델 문자열은 카드가 제공하는 NVMe Identify Controller의 MN 필드에서 옵니다. 브리지의 A8h는 숫자형 서브시스템 식별자를 담습니다. 현재 하드웨어에서 펌웨어만으로 운영체제의 기본 디스크 이름을 `Tomori microSD Express M.2`로 설정하는 경로는 없습니다. 어댑터 이름을 호스트에서 매핑하려면 정식으로 사용할 수 있는 서브시스템 ID와 운영체제별 매핑이 필요합니다. [NVMe Identify Controller](https://nvmexpress.org/wp-content/uploads/NVMe-NVM-Express-2.0a-2021.07.26-Ratified.pdf#page=150) · [Windows PCI 식별자](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/identifiers-for-pci-devices)

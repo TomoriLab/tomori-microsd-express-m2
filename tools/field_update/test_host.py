@@ -227,6 +227,18 @@ class SysfsGuards(unittest.TestCase):
               patch.object(h, "GPGV", shutil.which("gpgv")),
               patch.dict(os.environ, GNUPGHOME=str(keys))):
             self.assertEqual(h.load_qualification(dsn, root=root), record)
+            record["identity"]["subsystem"] = "c00812d8"
+            profile.write_text(json.dumps(record))
+            sign(factory)
+            with self.assertRaisesRegex(RuntimeError, "identity"):
+                h.load_qualification(dsn, root=root)
+            record["identity_scheme"] = "unit-dsn-v1"
+            profile.write_text(json.dumps(record))
+            # Attaching the scheme without a new signature must also fail.
+            with self.assertRaisesRegex(RuntimeError, "OpenPGP signature"):
+                h.load_qualification(dsn, root=root)
+            sign(factory)
+            self.assertEqual(h.load_qualification(dsn, root=root), record)
             capture.write_bytes(evidence + b"x")
             with self.assertRaisesRegex(RuntimeError, "capture digest"):
                 h.load_qualification(dsn, root=root)

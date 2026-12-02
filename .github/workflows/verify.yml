@@ -1,0 +1,94 @@
+name: A7 hardware and software
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a7-verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  software:
+    name: Firmware and CLI tests on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, windows-2025, macos-15]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update
+      - run: python3 tools/ci/verify.py software
+        if: runner.os != 'Windows'
+      - run: python tools/ci/verify.py software
+        if: runner.os == 'Windows'
+
+  board:
+    name: R9 schematic, PCB and EEPROM
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 tools/ci/verify.py board
+
+  avr:
+    name: AVR build, watchdog and update recovery
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils-avr
+          rustup toolchain install nightly-2026-06-01 --profile minimal --component rust-src
+          rustup update stable --no-self-update
+          npm install --prefix "$RUNNER_TEMP/a7-avr" --ignore-scripts --no-audit --no-fund avr8js@0.21.0
+          echo "A7_AVR8JS=$RUNNER_TEMP/a7-avr/node_modules/avr8js" >> "$GITHUB_ENV"
+      - run: python3 tools/ci/verify.py avr
+      - name: Upload freshly built firmware for circuit simulation
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: a7-simulated-firmware
+          path: work/A7-routing/rust/dist/tomori-a7-attiny1616.hex
+          if-no-files-found: error
+          retention-days: 7
+
+  circuit:
+    name: Rail sequencing and SAFE LED timing
+    needs: avr
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: a7-simulated-firmware
+          path: work/A7-routing/rust/dist
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ngspice
+          npm install --prefix "$RUNNER_TEMP/a7-avr" --ignore-scripts --no-audit --no-fund avr8js@0.21.0
+          echo "A7_AVR8JS=$RUNNER_TEMP/a7-avr/node_modules/avr8js" >> "$GITHUB_ENV"
+      - run: python3 tools/ci/verify.py analog
+      - name: Save waveforms and SAFE LED observations
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: a7-circuit-traces
+          path: outputs/ci
+          retention-days: 7

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise a Linux PCIe hotplug driver with a disposable ext4 NVMe backend."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -46,17 +47,57 @@ class Monitor:
         self.sock.close()
 
 
+def verify_adapter_listings(lines):
+    production, snapshots, selected, control = [], [], None, None
+    for line in lines:
+        if line.startswith("UPSTREAM selected="):
+            selected = line.split("=", 1)[1].split(" ", 1)[0]
+        elif line.startswith("CONTROL upstream="):
+            control = line.split("=", 1)[1]
+        elif line.startswith("RUST-PRODUCTION "):
+            production.append(json.loads(line.removeprefix("RUST-PRODUCTION ")))
+        elif line.startswith("RUST-FIXTURE state="):
+            state, data = line.removeprefix("RUST-FIXTURE state=").split(" ", 1)
+            snapshots.append((state, json.loads(data)))
+    if production != [{"adapters": []}]:
+        raise RuntimeError(f"Production PCI profile must reject TI switches: {production!r}")
+    if not selected or not control or selected == control:
+        raise RuntimeError("Positive and negative upstream controls missing")
+    states = ("A", "empty", "B", "empty", "A")
+    if [state for state, _ in snapshots] != list(states):
+        raise RuntimeError("Incomplete Rust CLI snapshots for the swap sequence")
+    card_models = {"A": ["QEMU SD Express Alpha"], "empty": [], "B": ["QEMU SD Express Beta"]}
+    for state, data in snapshots:
+        expected = {"name": "Tomori microSD Express M.2", "location": selected,
+                    "identification": "layout", "models": card_models[state]}
+        if data != {"adapters": [expected]}:
+            raise RuntimeError(f"Wrong adapter, card model or unrelated-switch match at {state}: {data!r}")
+
+
 def run(args):
     with tempfile.TemporaryDirectory(prefix="a7-pcie-") as tmp:
         root = Path(tmp)
-        card = root / "card.img"
-        with card.open("xb") as f:
-            f.truncate(32 * 1024 * 1024)
-        subprocess.run(["mke2fs", "-q", "-t", "ext4", "-F", str(card)], check=True)
-        nvme = {"driver": "nvme", "id": "card", "bus": "sdslot", "drive": "carddata", "serial": "QEMU-SDX-FIXTURE1"}
+        nvme_help = subprocess.check_output([args.qemu, "-device", "nvme,help"], text=True)
+        if "model=<str>" not in nvme_help:
+            raise RuntimeError("QEMU must expose nvme,model= (verified with QEMU 11.1.3)")
+        cards, drives = {}, []
+        for label, model in (("A", "QEMU SD Express Alpha"), ("B", "QEMU SD Express Beta")):
+            image = root / f"card-{label}.img"
+            with image.open("xb") as f:
+                f.truncate(32 * 1024 * 1024)
+            subprocess.run(["mke2fs", "-q", "-t", "ext4", "-F", str(image)], check=True)
+            drives += ["-blockdev", f"driver=file,node-name=file{label},filename={image}",
+                       "-blockdev", f"driver=raw,node-name=data{label},file=file{label}"]
+            cards[label] = {"driver": "nvme", "id": f"card{label}", "bus": "sdslot", "drive": f"data{label}",
+                            "model": model, "serial": f"QEMU-SDX-FIXTURE-{label}"}
+        first = cards["A"]
         source = ["-L", args.firmware_dir] if args.firmware_dir else []
         if args.bios:
             source += ["-bios", args.bios]
+        unused_ports = []
+        for port in (4, 5, 6, 7):
+            unused_ports += ["-device", f"xio3130-downstream,id=p{port},bus=upstream,chassis={port + 10},"
+                             f"slot={port + 10},port={port},hotplug=off"]
         qmp = root / "qmp.sock"
         cmd = [args.qemu, *source, "-machine", "q35,accel=tcg", "-cpu", "max", "-m", "384M", "-smp", "2",
                "-global", "ICH9-LPC.acpi-pci-hotplug-with-bridge-support=off", "-display", "none", "-nodefaults", "-nic", "none", "-no-reboot", "-monitor", "none", "-serial", "stdio",
@@ -64,13 +105,18 @@ def run(args):
                "-initrd", str(args.cache / "initrd.gz"), "-append", "console=ttyS0,115200 rdinit=/init panic=-1 loglevel=4",
                "-device", "pcie-root-port,id=hostport,bus=pcie.0,addr=1,chassis=1,slot=2",
                "-device", "x3130-upstream,id=upstream,bus=hostport",
-               "-device", "xio3130-downstream,id=sdslot,bus=upstream,chassis=2,slot=3,power_controller_present=on",
-               "-blockdev", f"driver=file,node-name=cardfile,filename={card}",
-               "-blockdev", "driver=raw,node-name=carddata,file=cardfile",
-               "-device", ",".join([nvme["driver"], *(f"{k}={v}" for k,v in nvme.items() if k!="driver")]),
+               "-device", "xio3130-downstream,id=sdslot,bus=upstream,chassis=2,slot=1,port=1,power_controller_present=on",
+               *unused_ports,
+               "-device", "pcie-root-port,id=controlport,bus=pcie.0,addr=2,chassis=3,slot=4",
+               "-device", "x3130-upstream,id=control,bus=controlport",
+               "-device", "xio3130-downstream,id=controlslot,bus=control,chassis=4,slot=5,port=1", *drives,
+               "-device", ",".join([first["driver"], *(f"{k}={v}" for k,v in first.items() if k!="driver")]),
                "-trace", f"enable=pci_cfg_write,file={root / 'pci.trace'}"]
         version = subprocess.check_output([args.qemu, "--version"], text=True).splitlines()[0]
         logs = [version, *(args.cache / "sources.txt").read_text().splitlines()]
+        if args.bios:
+            bios = Path(args.bios)
+            logs.append(f"{hashlib.sha256(bios.read_bytes()).hexdigest()}  {bios.name}")
         def emit(line):
             logs.append(line)
             print(line, flush=True)
@@ -81,6 +127,7 @@ def run(args):
                 selector.register(p.stdout, selectors.EVENT_READ)
                 buf = b""
                 passed = False
+                removing = None
                 deadline = time.monotonic() + 145
                 while time.monotonic() < deadline:
                     if not selector.select(1):
@@ -95,21 +142,23 @@ def run(args):
                         if not line:
                             continue
                         emit(line)
-                        if line == "A7-REMOVE":
-                            monitor.command("device_del", id="card")
-                            emit("QMP device_del request accepted")
-                        elif line == "A7-INSERT":
+                        if line in ("A7-REMOVE A", "A7-REMOVE B"):
+                            removing = cards[line[-1]]["id"]
+                            monitor.command("device_del", id=removing)
+                            emit(f"QMP device_del {removing} accepted")
+                        elif line in ("A7-INSERT A", "A7-INSERT B"):
                             # Require QEMU's completed unplug before creating a replacement on this slot.
                             for _ in range(50):
                                 monitor.command("query-status")
-                                if any(e["event"]=="DEVICE_DELETED" and e["data"].get("device")=="card" for e in monitor.events):
+                                if any(e["event"] == "DEVICE_DELETED" and e["data"].get("device") == removing
+                                       for e in monitor.events):
                                     break
                                 time.sleep(.1)
                             else:
                                 raise RuntimeError("guest slot never acknowledged endpoint removal")
-                            emit("QMP DEVICE_DELETED card")
-                            monitor.command("device_add", **nvme)
-                            emit("QMP device_add accepted")
+                            emit(f"QMP DEVICE_DELETED {removing}")
+                            monitor.command("device_add", **cards[line[-1]])
+                            emit(f"QMP device_add {cards[line[-1]]['id']} accepted")
                         elif line == "A7-PASS":
                             passed = True
                         elif line == "A7-FAIL":
@@ -138,13 +187,15 @@ def run(args):
         writes = [line for line in trace.read_text().splitlines() if line.startswith(key)]
         power = [bool(int(line[len(key):], 16) & 0x400) for line in writes]
         expected = iter(power)
-        if not all(any(value == state for value in expected) for state in (False, True, False)):
-            raise RuntimeError("missing downstream Slot Control on/off/on configuration writes")
-        if not any("pciehp: Slot(3): Button press: will power off" in line for line in logs):
+        if not all(any(value == state for value in expected) for state in (False, True, False, True, False)):
+            raise RuntimeError("missing two downstream Slot Control off/on cycles")
+        if sum("pciehp: Slot(1): Button press: will power off" in line for line in logs) != 2:
             raise RuntimeError("Linux pciehp did not report the downstream attention button")
+        verify_adapter_listings(logs)
         for line in writes:
             emit(line)
-        emit("HOST-PASS downstream Slot Control power-on/off/on writes confirmed")
+        emit("HOST-PASS Alpha/Beta/Alpha, two downstream Slot Control power-off/on cycles")
+        emit("RUST-PASS production rejects TI; fixed test profile reports one stable adapter, 5 card states, negative control excluded")
         args.log.write_text("\n".join(logs) + "\n")
 
 

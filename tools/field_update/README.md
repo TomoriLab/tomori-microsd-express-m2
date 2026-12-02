@@ -6,12 +6,15 @@
 
 ## 사용자가 수행하는 업데이트
 
-아래는 제조 검증을 마친 보드의 Linux 절차다. 실제 명령에서 BDF를 업데이트할 **어댑터의 업스트림 PCI 브리지** 주소로 지정한다. 호스트에는 제조사의 검증용 공개키와 해당 보드의 서명된 프로필을 설치한다. 저장장치가 사용 중이면 OS에서 안전하게 제거하고 카드를 꺼낸다.
+아래는 제조 검증을 마친 보드의 Linux 절차다. 호스트에는 제조사의 검증용 공개키와 해당 보드의 서명된 프로필이 필요하다. 저장장치가 사용 중이면 OS에서 안전하게 제거하고 카드를 꺼낸다.
 
 ```sh
-sudo python3 tools/field_update/host.py probe-linux "$BDF"
-sudo python3 tools/field_update/host.py stage-linux "$BDF" update.t7u
+sudo tomorisdctl list
+tomorisdctl firmware inspect update.t7u
+sudo tomorisdctl firmware update update.t7u
 ```
+
+어댑터가 여러 대면 업데이트 명령에 `--device 0000:bb:dd.f` 형식으로 업스트림 BDF를 지정한다. 기본 서브시스템 ID를 사용하는 보드는 공장에서 고유 DSN을 기록하고 같은 기기의 증거 자료를 검증한 뒤 서명 프로필에 `"identity_scheme":"unit-dsn-v1"`을 지정해야 한다. 기본 DSN으로는 기록할 수 없다. 패키지의 SHA-256 조회와 파일 모의 기록은 세 운영체제에서 가능하다.
 
 도구는 브리지와 빈 슬롯을 확인한 뒤 새 이미지와 인증 태그를 EEPROM에 기록하고 다시 읽는다. 이 명령의 성공은 전송 완료를 뜻한다. 이후 보드의 공급 전원을 완전히 끈다. 카드를 뺀 상태에서 전면 꺼내기 버튼을 누른 채 전원을 다시 인가한다. 부트로더가 헤더와 전체 앱의 기기별 인증 태그를 확인한 후 플래시 페이지를 기록하고 다시 읽는다. 업데이트가 끝나면 수락한 버전을 MCU 내부 EEPROM에 기록하고 검증된 앱을 실행한다. 앱이 시작되면 PCIe 링크가 열린다. 제거 완료 LED는 펌웨어 업데이트 표시로 사용하지 않는다.
 

@@ -303,12 +303,16 @@ def load_qualification(dsn, *, root=FACTORY_ROOT):
     verify_qualification(keyring, sig, signed_bytes)
     record = json.loads(signed_bytes)
     ident = record.get("identity", {})
+    # The signed per-unit scheme explicitly binds the chip's default subsystem
+    # to a separately provisioned DSN. Never accept a placeholder serial.
+    dsn_scheme = record.get("identity_scheme") == "unit-dsn-v1"
     if (record.get("mapping") != PROFILE_ID or ident.get("dsn") != dsn
-            or not isinstance(ident.get("revision"), int) or not 0 <= ident["revision"] <= 255
+            or ("identity_scheme" in record and not dsn_scheme)
+            or type(ident.get("revision")) is not int or not 0 <= ident["revision"] <= 255
             or not re.fullmatch("[0-9a-f]{8}", ident.get("subsystem", ""))
-            or ident["subsystem"] in ("00000000", "ffffffff", "c00812d8")
+            or (ident["subsystem"] == "c00812d8" and not dsn_scheme)
             or ident["subsystem"][4:] in ("0000", "ffff")
-            or not record.get("lot")
+            or not isinstance(record.get("lot"), str) or not record["lot"].strip()
             or not all(re.fullmatch("[0-9a-f]{64}", record.get(field, ""))
                        for field in ("autoload_sha256", "bootloader_sha256", "evidence_sha256"))):
         raise RuntimeError("invalid factory unit identity or qualification profile")

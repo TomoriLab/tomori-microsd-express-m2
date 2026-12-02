@@ -21,7 +21,7 @@ def run(*args):
     return subprocess.run([str(arg) for arg in args], check=True, capture_output=True, text=True).stdout.strip()
 
 
-def replay(base_app):
+def replay(base_app, updater_cli=None):
     boot = FIRMWARE / "dist/boot.hex"
     app = FIRMWARE / "dist/app.hex"
     if not all(path.is_file() for path in (boot, app, base_app)):
@@ -43,6 +43,15 @@ def replay(base_app):
         before = spi.read_bytes()
         report = json.loads(run(sys.executable, TOOLS / "host.py", "stage-image", spi, release))
         staged = spi.read_bytes()
+        if updater_cli:
+            original_spi = temp / "factory-switch.bin"
+            original_spi.write_bytes(before)
+            cli_spi = temp / "cli-staged.bin"
+            run(updater_cli, "firmware", "inspect", release)
+            run(updater_cli, "firmware", "simulate", release, "--eeprom", original_spi, "--out", cli_spi)
+            if cli_spi.read_bytes() != staged or original_spi.read_bytes() != before:
+                raise RuntimeError("Rust staging and reference EEPROM differ or input was modified")
+            spi = cli_spi
         unchanged = staged[:0x100] == before[:0x100] and staged[0x140:0x200] == before[0x140:0x200]
         if not unchanged or staged[0x200 + field_image.APP_SIZE:] != before[0x200 + field_image.APP_SIZE:]:
             raise RuntimeError("SPI bytes outside the package area changed")
@@ -67,9 +76,10 @@ def replay(base_app):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline-app", type=Path, default=FIRMWARE / "target/validation/baseline-app.hex")
+    parser.add_argument("--updater-cli", type=Path, help="also stage with this native tomorisdctl executable")
     args = parser.parse_args()
     try:
-        print(json.dumps(replay(args.baseline_app), indent=2))
+        print(json.dumps(replay(args.baseline_app, args.updater_cli.resolve() if args.updater_cli else None), indent=2))
     except subprocess.CalledProcessError as exc:
         sys.exit(f"{exc}\n{exc.stdout}{exc.stderr}")
     except (OSError, ValueError, RuntimeError) as exc:

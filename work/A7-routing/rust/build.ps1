@@ -1,12 +1,13 @@
 param([string]$AvrBin)
 $ErrorActionPreference = 'Stop'
+$binSuffix = if ($env:OS -eq 'Windows_NT') { '.exe' } else { '' }
 $toolchain = 'nightly-2026-06-01'
 if (!$AvrBin) {
     $bundled = Join-Path $PSScriptRoot '../../avr/bin'
-    $AvrBin = if (Test-Path "$bundled/avr-ld.exe") { $bundled } else { Split-Path (Get-Command avr-ld).Source }
+    $AvrBin = if (Test-Path "$bundled/avr-ld$binSuffix") { $bundled } else { Split-Path (Get-Command avr-ld).Source }
 }
 $AvrBin = (Resolve-Path $AvrBin).Path
-$linker = Join-Path $AvrBin 'avr-ld.exe'
+$linker = Join-Path $AvrBin "avr-ld$binSuffix"
 $rustFlagsBefore = $env:CARGO_ENCODED_RUSTFLAGS
 Push-Location $PSScriptRoot
 try {
@@ -25,9 +26,9 @@ try {
         $_ -ne 'linker stubs' -and
         (Split-Path -Leaf $_) -notmatch '^(tomori_a7-.*\.rcgu\.o|lib(core|compiler_builtins)-[0-9a-f]+\.rlib)$'
     })) { throw 'Unexpected input in the AVR linker map.' }
-    $undefined = & (Join-Path $AvrBin 'avr-nm.exe') -u $elf
+    $undefined = & (Join-Path $AvrBin "avr-nm$binSuffix") -u $elf
     if ($LASTEXITCODE -or $undefined) { throw 'The firmware has unresolved symbols.' }
-    $objcopy = Join-Path $AvrBin 'avr-objcopy.exe'
+    $objcopy = Join-Path $AvrBin "avr-objcopy$binSuffix"
     $scratch = New-Item -ItemType Directory -Force "target/check-$([guid]::NewGuid().ToString('N'))"
     $hex = Join-Path $scratch 'firmware.hex'
     $flash = Join-Path $scratch 'from-elf.bin'
@@ -41,7 +42,7 @@ try {
         throw 'Intel HEX and the ELF flash image disagree.'
     }
     if ((Get-Item $flash).Length -gt 16384) { throw 'Image exceeds ATtiny1616 flash.' }
-    & (Join-Path $AvrBin 'avr-size.exe' | Convert-Path) $elf
+    & (Join-Path $AvrBin "avr-size$binSuffix" | Convert-Path) $elf
     if ($LASTEXITCODE) { throw 'Size check failed.' }
     New-Item -ItemType Directory -Force dist | Out-Null
     Copy-Item -LiteralPath $hex -Destination dist/tomori-a7-attiny1616.hex

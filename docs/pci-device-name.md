@@ -1,5 +1,27 @@
 # Tomori microSD Express M.2 표시 이름
 
+## 제품 CLI
+
+`tomorisdctl`은 실행할 때마다 PCIe 장치 트리를 읽는다. 어댑터는 `Tomori microSD Express M.2`로 표시하고 카드는 그 아래 NVMe 컨트롤러가 보고한 모델로 표시한다. 출력에 찍힌 연결 위치는 해당 실행에서 발견한 값이다. 개인 프로젝트용 PCI ID나 호스트별 사전 등록이 필요하지 않다.
+
+```sh
+cargo build --release --locked --manifest-path tools/tomorisdctl/Cargo.toml
+tomorisdctl list
+tomorisdctl list --json
+tomorisdctl firmware inspect update.t7u
+tomorisdctl firmware simulate update.t7u --eeprom factory-switch.bin --out staged.bin
+```
+
+실행 파일은 `tools/tomorisdctl/target/release/`에 생성된다. 빈 슬롯은 JSON 배열 `"models":[]`로 표시한다. 카드가 연결되어 있지만 모델을 읽을 수 없으면 배열에 `null`을 넣는다. 같은 포트 구성을 구현한 타사 제품도 일치할 수 있어 JSON에 `"identification":"layout"`을 표시한다. 실물 기록에는 별도의 기기별 검증을 적용한다. [업데이트 절차](../tools/field_update/README.md)
+
+| 호스트 | 확인하는 값 |
+|---|---|
+| Linux | sysfs의 업스트림과 다운스트림 포트 번호, 링크 기능, P1 슬롯 기능, P1 아래 NVMe 컨트롤러의 모델. PCI 설정 공간을 읽을 권한이 필요할 수 있다. |
+| Windows | Configuration Manager의 브리지 역할과 부모·자식 관계, 최대 링크 속도와 폭, 직결된 디스크의 NVMe Identify 응답. 이 경로에서 물리 포트 번호와 관리형 슬롯 비트는 확인할 수 없어 식별 범위가 더 넓다. |
+| macOS | IORegistry의 PCI 기능과 링크·슬롯 속성, P1 아래 NVMe 컨트롤러 또는 저장장치가 게시한 제품명. PCIe 터널이 필요한 속성을 공개해야 한다. |
+
+아래 표는 운영체제 자체의 이름 표시 방법을 비교한다. 현재 제품명은 CLI에서 제공한다.
+
 R9의 기본 디스크 모델명은 삽입한 카드가 NVMe Identify Controller 응답의 MN 필드에 쓰는 40바이트 ASCII 값이다. ATtiny1616은 이 응답을 생성하거나 전달하는 장치가 아니다. PCIe 데이터 경로에 있는 PI7C9X3G606GP는 투명 브리지로 동작한다. 사용자가 임의의 SD Express 카드를 꽂는 제품에서 디스크 목록의 모델명을 펌웨어만으로 통일하기는 어렵다. [NVM Express Base Specification](https://nvmexpress.org/wp-content/uploads/NVMe-NVM-Express-2.0a-2021.07.26-Ratified.pdf#page=150)
 
 | 표시 대상 | 적용 가능한 방법 | 적용 범위 |
