@@ -364,6 +364,31 @@ fn authentic_equal_release_repairs_damaged_flash_without_changing_the_floor() {
 }
 
 #[test]
+fn forced_repair_resumes_after_a_torn_application_vector_page() {
+    for programmed_bytes in [0, PAGE / 2, PAGE] {
+        let mut device = Memory::factory();
+        let journal = device.ee;
+        device.next(1, 10);
+        device.flash[..4].fill(0xff);
+        device.flash[192] ^= 1;
+        device.cut_page = Some((1, programmed_bytes));
+        assert_eq!(run(&mut device, &KEY), Outcome::Recovery);
+        assert!(!device.awake);
+        assert_eq!(device.ee, journal);
+
+        device.awake = true;
+        device.cut_page = None;
+        device.online = false;
+        assert_eq!(run(&mut device, &KEY), Outcome::Recovery);
+        device.online = true;
+        assert_eq!(run(&mut device, &KEY), Outcome::Boot);
+        assert_eq!(device.flash, data(1));
+        assert_eq!(device.ee, journal);
+        assert_eq!(device.eewritten, 0);
+    }
+}
+
+#[test]
 fn mutable_stage_readback_failure_and_damaged_trust_recover() {
     for key in [[0; 32], [0xff; 32]] {
         let mut p = Memory::factory();

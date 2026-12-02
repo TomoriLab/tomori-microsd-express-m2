@@ -1,5 +1,26 @@
 # R9 제어기 펌웨어 업데이트
 
+## 현장용 부트로더까지 손상된 보드 복구
+
+`python tools/firmware_update/updi.py inspect --port COM7`은 MCU 플래시가 손상돼도 실리콘 일련번호와 퓨즈 프로필을 읽는다. `profile`이 `field-boot`인지 확인하고 일련번호를 해당 기기의 정비 기록과 대조한다. 이때 표시되는 `before_sha256`은 현재 읽은 플래시 해시다. 복구에 사용할 해시는 정상 백업을 만들 때 보관한 정비 기록에서 가져온다.
+
+현장용 ATtiny1616의 부트로더와 앱이 모두 손상돼도 UPDI 서비스는 MCU 코드나 PCIe 열거 없이 시작한다. R9에서는 U40의 PA0/UPDI 19번 랜드와 GND에 접촉한다. 전원을 끄고 카드를 뺀 뒤 호스트에서 분리해 3.3 V 단일 전원으로 대상 보드를 구동한다. VTREF가 있는 서비스 커넥터에서는 VTREF를 전압 감지 입력으로 사용한다. 프로그래머의 전원 출력은 연결하지 않는다. 이 절차는 정상 저전압 UPDI 모드에서 사용한다.
+
+정상 동작 중인 보드의 각 새 승인 릴리스에 대해 일련번호, 공장에서 보관한 7,680바이트 부트 영역 SHA-256, 해당 기기의 최신 백업을 사용한다. 백업 도구는 원본 부트 해시와 내부 EEPROM의 최신 승인 레코드를 대조하고 MCU의 키로 앱 인증을 확인한 후 16 KiB 플래시 파일을 새로 만든다. 출력한 `before_sha256`은 일련번호와 함께 신뢰할 수 있는 별도 정비 기록에 보관한다. 백업 파일에는 USERROW 키가 포함되지 않는다.
+
+```sh
+python tools/firmware_update/updi.py field-backup --port "$PORT" --serial "$MCU_SERIAL" \
+    --boot-sha256 "$FACTORY_BOOT_SHA256" --out accepted-flash.bin
+python tools/firmware_update/updi.py field-restore --port "$PORT" --serial "$MCU_SERIAL" \
+    --image accepted-flash.bin --sha256 "$SAVED_FLASH_SHA256"
+```
+
+`field-restore`는 7,680바이트 부트 영역과 나머지 8,704바이트 앱을 함께 기록한다. 같은 UPDI 접속에서 대상 서명, 10바이트 MCU 일련번호, 잠금, 현장용 퓨즈, 최신 저널과 키 인증을 대조한 후 기록 데이터를 보낸다. 완료 시 16 KiB 전체 플래시를 공급한 이미지와 대조하고 내부 EEPROM, USERROW, 퓨즈, 잠금 및 식별 영역을 작업 전과 대조한다. 플래시 기록 도중 전원이 끊겨도 이 영역들이 유지됐으면 같은 명령으로 다시 시작할 수 있다.
+
+정확한 승인 이미지와 신뢰할 해시가 없거나 저널·키·퓨즈가 손상됐거나 UPDI가 비활성화된 기기는 이 경로에서 기록할 수 없다. 잠긴 칩의 잠금 해제와 칩 지우기는 개별 키와 승인 이력에 영향을 주므로 별도의 제조 재프로비저닝 대상이다. 실제 프로그래머와 보드에서의 접촉 및 복구는 미검증이다. 자동 시험은 AVRDUDE 8.1 `dryrun`에서 부트와 앱을 모두 0으로 덮은 모의 칩을 복구한다.
+
+## 개발용 단일 앱
+
 이 도구는 ATtiny1616(U40)을 UPDI 지그에 연결해 R9 Rust 개발용 이미지를 기록한다. 대상 기기의 서명, 일련번호, 잠금 상태, 퓨즈 프로필과 기존 플래시 해시를 확인한 같은 프로그래머 세션에서 쓰기를 시작한다. 칩 지우기, 잠금 해제 및 퓨즈 변경 명령을 요청하지 않는다. 기록 후 16 KiB 전체 플래시와 EEPROM, USERROW, 퓨즈, 잠금 상태 및 식별 정보를 다시 읽어 대조한다. 스위치 설정용 외부 EEPROM(U2)은 별도 부품이다. [ATtiny1616 데이터시트](https://www.microchip.com/content/dam/mchp/documents/MCU08/ProductDocuments/DataSheets/ATtiny1614-16-17-DataSheet-DS40002204A.pdf) · [AVRDUDE 8.1 옵션](https://avrdudes.github.io/avrdude/8.1/avrdude_4.html)
 
 ## 지그 연결

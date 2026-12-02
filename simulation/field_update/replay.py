@@ -2,6 +2,7 @@
 
 import argparse
 from hashlib import sha256
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -21,7 +22,7 @@ def run(*args):
     return subprocess.run([str(arg) for arg in args], check=True, capture_output=True, text=True).stdout.strip()
 
 
-def replay(base_app, updater_cli=None):
+def replay(base_app, updater_cli=None, avr_recovery=False):
     boot = FIRMWARE / "dist/boot.hex"
     app = FIRMWARE / "dist/app.hex"
     if not all(path.is_file() for path in (boot, app, base_app)):
@@ -66,20 +67,34 @@ def replay(base_app, updater_cli=None):
         engine_args = (runner, keyfile, temp / "flash.bin", temp / "journal.bin", spi, release)
         trace = json.loads(run(*engine_args))
         interrupted = json.loads(run(*engine_args, "--cut"))
-        return {"factory_release": 1, "field_release": report["release"], "authentication": verified,
+        result = {"factory_release": 1, "field_release": report["release"], "authentication": verified,
                 "previous_app_sha256": sha256(original).hexdigest(),
                 "accepted_app_sha256": sha256(blob[64:]).hexdigest(),
                 "switch_autoload_preserved": True, "rust_engine": trace,
                 "power_loss_recovery": interrupted}
+        if avr_recovery:
+            # The bench template emulates an enrolled bridge for this offline MCU run.
+            # Production still verifies the unit's signed mapping before packing its image.
+            factory_bytes = field_image.factory_archive(
+                keyfile.read_bytes(), 1, field_image.read_region(boot, 0, field_image.APP_BASE),
+                original, field_image.reserved_switch_image(template))
+            with zipfile.ZipFile(io.BytesIO(factory_bytes)) as archive:
+                for name in ("flash.bin", "internal-eeprom.bin", "switch-eeprom.bin"):
+                    (temp / name).write_bytes(archive.read(name))
+            cases = run("node", FIRMWARE / "tests/target.cjs", "--factory-recovery", temp)
+            result["forced_factory_recovery"] = [json.loads(line) for line in cases.splitlines()]
+        return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline-app", type=Path, default=FIRMWARE / "target/validation/baseline-app.hex")
     parser.add_argument("--updater-cli", type=Path, help="also stage with this native tomorisdctl executable")
+    parser.add_argument("--avr-recovery", action="store_true", help="execute the held-button factory recovery path in avr8js")
     args = parser.parse_args()
     try:
-        print(json.dumps(replay(args.baseline_app, args.updater_cli.resolve() if args.updater_cli else None), indent=2))
+        print(json.dumps(replay(args.baseline_app, args.updater_cli.resolve() if args.updater_cli else None,
+                                args.avr_recovery), indent=2))
     except subprocess.CalledProcessError as exc:
         sys.exit(f"{exc}\n{exc.stdout}{exc.stderr}")
     except (OSError, ValueError, RuntimeError) as exc:

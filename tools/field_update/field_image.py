@@ -122,7 +122,14 @@ def factory_archive(key, release, boot, app, qualified_spi=None):
         journal[0xe0:0xf0] = MAPPING_MARKER
     files = {"flash.bin": boot + app, "internal-eeprom.bin": bytes(journal)}
     if qualified_spi is not None:
-        files["switch-eeprom.bin"] = qualified_spi
+        from host import MANIFEST, PAYLOAD
+
+        # The resident loader can restore this exact accepted release even when the
+        # application's reset vector is lost and the upstream PCIe gate is closed.
+        spi = bytearray(reserved_switch_image(qualified_spi))
+        spi[MANIFEST:MANIFEST + len(manifest)] = manifest
+        spi[PAYLOAD:PAYLOAD + APP_SIZE] = app
+        files["switch-eeprom.bin"] = bytes(spi)
     inventory = {
         "target": "Tomori microSD Express M.2 A7 R9 / ATtiny1616",
         "release": release,
@@ -187,7 +194,7 @@ def main():
             if (sha256(boot).hexdigest() != record["bootloader_sha256"]
                     or sha256(template[:MANIFEST]).hexdigest() != record["autoload_sha256"]):
                 raise ValueError("factory boot or switch prefix differs from the qualified unit")
-            spi = reserved_switch_image(template)
+            spi = template
         output = factory_archive(key, args.release, boot, app, spi)
     else:
         output = package(key, args.release, app)

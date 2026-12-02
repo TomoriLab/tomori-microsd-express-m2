@@ -44,10 +44,10 @@ function crc32(data) {
     return (~c)>>>0;
 }
 
-function scenario(name) {
+function scenario(name, factoryDir) {
     const shouldInstall = ["update","real-update","resume"].includes(name);
     const hasCandidate = shouldInstall || name==="low-supply" || name==="alias";
-    const held = hasCandidate && name!=="resume";
+    const held = factoryDir !== undefined || (hasCandidate && name!=="resume");
     const flash = Uint8Array.from(image);
     const bytes = Buffer.from(image.subarray(base));
     const spi = Buffer.alloc(16384,255);
@@ -68,13 +68,34 @@ function scenario(name) {
     if(hasCandidate) { release(2,bytes).copy(spi,0x100); bytes.copy(spi,0x200); }
     witness.copy(spi,0x3000);
     Buffer.from(witness.map((v)=>v^255)).copy(spi,0x3080);
+    let unitKey = fixtureKey;
+    let factoryFlash;
+    if (factoryDir !== undefined) {
+        // Consume the factory packer's actual artifacts, including its unit-specific tag.
+        const read = (file, size) => {
+            const data = fs.readFileSync(path.join(factoryDir, file));
+            assert.equal(data.length, size, file);
+            return data;
+        };
+        factoryFlash = read("flash.bin", limit);
+        assert.deepEqual(factoryFlash.subarray(0,base), image.subarray(0,base));
+        flash.set(factoryFlash);
+        read("internal-eeprom.bin", journal.length).copy(journal);
+        read("switch-eeprom.bin", spi.length).copy(spi);
+        unitKey = read("key", 32);
+        flash.fill(255, base, base+4); // The stored application cannot even execute its reset vector.
+        flash[base+192] ^= 1;
+        if (name === "factory-damaged-copy") spi[0x200+192] ^= 1;
+    }
+    const startingFlash = Buffer.from(flash);
     const cpu=new CPU(new Uint16Array(flash.buffer),0xff00);
-    cpu.data.set(flash,0x8000); cpu.data.set(journal,0x1400); cpu.data.set(fixtureKey,0x1300);
+    cpu.data.set(flash,0x8000); cpu.data.set(journal,0x1400); cpu.data.set(unitKey,0x1300);
     cpu.data[0x1288]=base>>>8; cpu.data[0x1281]=0x44; cpu.data[0x1282]=2;
     if(name==="low-supply") cpu.data[0x8b]=1;
     if (name==="blank-key") cpu.data.fill(255,0x1300,0x1320);
     if (name==="bad-app") { cpu.data[0x8000+base+192]^=1; flash[base+192]^=1; }
     let address=0, control=0x30, activated=false, commands=0, pages=0, cc=-50, key=0;
+    let readEntirePayload=false, retriedAfterPayload=false;
     const regs={
         get(p,a) {
             if (p===0 && a===0) return 0xc00812d8;
@@ -90,6 +111,8 @@ function scenario(name) {
             assert.equal(a,0x308); assert.equal((v>>>16)&255,3); assert.equal(v&1,1);
             const index=address&65535;
             const physical = (2*index)&(name==="alias"?255:16383);
+            if (physical===0x200+limit-base-2) readEntirePayload=true;
+            if (physical===0x100 && readEntirePayload) retriedAfterPayload=true;
             address=((spi.readUInt16LE(physical)<<16)|index)>>>0; commands++;
         }
     };
@@ -121,11 +144,12 @@ function scenario(name) {
         }
         pending.clear();return true;
     };
-    const negative=["bad-app","blank-key"].includes(name);
+    const negative=["bad-app","blank-key","factory-damaged-copy"].includes(name);
     let entered=false, instructions=0;
-    const cyclesLimit=(hasCandidate?300:negative?3:12)*hz;
+    const cyclesLimit=(hasCandidate || factoryDir!==undefined?300:negative?3:12)*hz;
     while(cpu.cycles<cyclesLimit){
         if(cpu.pc===base/2){entered=true;break;}
+        if(name==="factory-damaged-copy" && retriedAfterPayload) break;
         assert(cpu.pc < base/2, "unexpected execution inside application before vector");
         if(activated && cpu.cycles-lastFeed>hz*0.25) throw Error(`watchdog expired at PC ${cpu.pc.toString(16)}`);
         avrInstruction(cpu);cpu.tick();instructions++;
@@ -139,6 +163,18 @@ function scenario(name) {
     }
     assert(minSP>0x3800);
     if(name==="normal")assert.equal(commands,0);
+    if (factoryDir !== undefined) {
+        assert.deepEqual(Buffer.from(cpu.data.slice(0x1400,0x1500)),journal,"same-release repair preserves both journals");
+        assert.deepEqual(Buffer.from(cpu.data.slice(0x1300,0x1320)),unitKey,"unit key preserved");
+        if (negative) {
+            assert(retriedAfterPayload,"corrupt staged copy must be fully checked before retry");
+            assert.equal(pages,0);
+            assert.deepEqual(Buffer.from(flash),startingFlash);
+        } else {
+            assert.equal(pages,2);
+            assert.deepEqual(Buffer.from(flash),factoryFlash);
+        }
+    }
     if(shouldInstall){
         if(name==="real-update") assert(pages>1); else assert.equal(pages,1);
         assert.deepEqual(Buffer.from(flash.slice(base)),bytes);
@@ -152,4 +188,10 @@ function scenario(name) {
         milliseconds:+(1000*cpu.cycles/hz).toFixed(2),spiWordReads:commands,
         flashPages:pages,minimumSampledSP:minSP,maximumWdtGapMs:+(1000*maxGap/hz).toFixed(2)}));
 }
-for (const name of (process.argv.slice(2).length?process.argv.slice(2):["normal","bad-app","blank-key","alias","low-supply","update","resume"])) scenario(name);
+const args = process.argv.slice(2);
+if (args[0] === "--factory-recovery" && args.length === 2) {
+    scenario("factory-restore", args[1]);
+    scenario("factory-damaged-copy", args[1]);
+} else {
+    for (const name of (args.length ? args : ["normal","bad-app","blank-key","alias","low-supply","update","resume"])) scenario(name);
+}

@@ -61,6 +61,25 @@ class FieldPackage(unittest.TestCase):
         with self.assertRaises(ValueError):
             image.reserved_switch_image(template[:-1])
 
+    def test_qualified_factory_image_contains_the_accepted_recovery_package(self):
+        import host
+        template = bytearray(b"\xff" * host.SIZE)
+        template[:4] = bytes.fromhex("16150400")
+        template[-1] = 0x37
+        baseline = image.reserved_switch_image(template)
+        built = image.factory_archive(self.key, 9, bytes(image.APP_BASE), self.app, baseline)
+        with zipfile.ZipFile(io.BytesIO(built)) as archive:
+            spi = archive.read("switch-eeprom.bin")
+            journal = archive.read("internal-eeprom.bin")
+        expected = bytearray(baseline)
+        expected[host.MANIFEST:host.MANIFEST + 64] = journal[:64]
+        expected[host.PAYLOAD:host.PAYLOAD + image.APP_SIZE] = self.app
+        self.assertEqual(journal[0xe0:0xf0], image.MAPPING_MARKER)
+        self.assertEqual(spi[host.MANIFEST:host.MANIFEST + 64], journal[:64])
+        self.assertEqual(spi, expected)
+        blob = spi[host.MANIFEST:host.MANIFEST + 64] + spi[host.PAYLOAD:host.PAYLOAD + image.APP_SIZE]
+        self.assertEqual(image.verify(self.key, blob), 9)
+
     def test_vectors_and_relocation_are_checked_before_packaging(self):
         base = image.APP_BASE
         body = b"\x0c\x94" + ((base + 124) // 2).to_bytes(2, "little")

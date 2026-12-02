@@ -1,4 +1,4 @@
-"""Flash the pinned R9 development image onto an isolated ATtiny1616 UPDI fixture."""
+"""Service an isolated A7 ATtiny1616 over UPDI using AVRDUDE 8.1."""
 
 import argparse
 import hashlib
@@ -12,6 +12,8 @@ import sys
 import tempfile
 import threading
 import time
+
+import field_service
 
 
 IMAGE = Path(__file__).resolve().parents[2] / "work/A7-routing/rust/dist/tomori-a7-attiny1616.hex"
@@ -27,6 +29,7 @@ FUSES = {
     "TCD0CFG": (4, 0xFF, 0), "SYSCFG0": (5, 0xCD, 0xC4),
     "SYSCFG1": (6, 0x07, 7), "APPEND": (7, 0xFF, 0), "BOOTEND": (8, 0xFF, 0),
 }
+FIELD_FUSES = {**FUSES, "BODCFG": (1, 0xFF, 0x44), "BOOTEND": (8, 0xFF, 0x1E)}
 
 
 def digest(data):
@@ -65,7 +68,7 @@ def full_hex(flash):
     return ("\n".join(records) + "\n:00000001FF\n").encode("ascii")
 
 
-def validate_device(snapshot, serial=None):
+def validate_device(snapshot, serial=None, *, field=False):
     for mem, size in SIZES.items():
         if len(snapshot[mem]) != size:
             raise ValueError(f"short {mem} read")
@@ -74,9 +77,10 @@ def validate_device(snapshot, serial=None):
     actual = snapshot["sernum"].hex()
     if actual in ("00" * 10, "ff" * 10) or (serial is not None and actual != serial):
         raise ValueError("invalid or mismatched silicon serial")
-    for name, (index, mask, expected) in FUSES.items():
+    profile = FIELD_FUSES if field else FUSES
+    for name, (index, mask, expected) in profile.items():
         if snapshot["fuses"][index] & mask != expected:
-            raise ValueError(f"{name} is outside the R9 bench fuse profile")
+            raise ValueError(f"{name} is outside the {'field-boot' if field else 'R9 bench'} fuse profile")
 
 
 def read_snapshot(directory, prefix):
@@ -126,9 +130,12 @@ def guard_update(args, snapshot):
 
 
 def fixture_session(base_command, args, flash):
-    writing = args.action in ("program", "recover")
-    if writing and (len(flash) != FLASH_SIZE or digest(flash) != IMAGE_SHA256):
-        raise ValueError("only the pinned R9 fixture image may be programmed")
+    field = args.action in ("field-backup", "field-restore")
+    writing = args.action in ("program", "recover", "field-restore")
+    if writing:
+        expected = args.sha256 if field else IMAGE_SHA256
+        if len(flash) != FLASH_SIZE or digest(flash) != expected:
+            raise ValueError("image differs from the pinned full flash digest")
     cmd = base_command + ["-N", "-p", "t1616", "-A"] + operations("before")
     if writing:
         # AVRDUDE 8.1 main.c selects page erase for PM_UPDI + serialupdi's
@@ -153,7 +160,11 @@ def fixture_session(base_command, args, flash):
                                 raise TimeoutError("UPDI preflight timeout")
                             time.sleep(0.03)
                         before = read_snapshot(directory, "before")
-                        guard_update(args, before)
+                        if field:
+                            validate_device(before, args.serial, field=True)
+                            field_service.verify_accepted_app(before, flash)
+                        else:
+                            guard_update(args, before)
                         # On older Windows Python versions communicate() writes stdin
                         # synchronously. A wedged process must not trap a full pipe.
                         timer = threading.Timer(PROGRAM_TIMEOUT, proc.kill)
@@ -175,11 +186,25 @@ def fixture_session(base_command, args, flash):
                         raise RuntimeError(f"{exc}\n{tail}") from exc
                     raise
         before = read_snapshot(directory, "before")
-        validate_device(before)
+        # Inspection must also identify a field unit whose entire flash is corrupt.
+        # A write command always uses its explicitly selected fuse profile.
+        inspect_field = (args.action == "inspect" and len(before["fuses"]) == SIZES["fuses"]
+                         and before["fuses"][8] == FIELD_FUSES["BOOTEND"][2])
+        validate_device(before, getattr(args, "serial", None), field=field or inspect_field)
         if writing:
             readback(before, read_snapshot(directory, "after"), flash)
-        return {"serial": before["sernum"].hex(), "before_sha256": digest(before["flash"]),
-                "verified_flash_sha256": digest(flash) if writing else None}
+        result = {"serial": before["sernum"].hex(), "before_sha256": digest(before["flash"]),
+                  "verified_flash_sha256": digest(flash) if writing else None}
+        if args.action == "inspect":
+            result["profile"] = "field-boot" if inspect_field else "development"
+        if field:
+            image = flash if writing else before["flash"]
+            result["accepted_release"] = field_service.verify_accepted_app(before, image)
+            if not writing:
+                if digest(image[:field_service.APP_BASE]) != args.boot_sha256:
+                    raise ValueError("resident boot section differs from the trusted factory boot digest")
+                persist(args.out, image)
+        return result
 
 
 def main():
@@ -187,16 +212,28 @@ def main():
     parser.add_argument("--avrdude", default="avrdude", help="path to AVRDUDE 8.1")
     commands = parser.add_subparsers(dest="action")
     commands.add_parser("check", help="offline check of the pinned fixture image (default)")
-    for action in ("inspect", "program", "recover"):
+    for action in ("inspect", "program", "recover", "field-backup", "field-restore"):
         command = commands.add_parser(action)
         command.add_argument("--port", required=True, help="physical serial UPDI fixture port")
         if action != "inspect":
             command.add_argument("--serial", required=True, help="expected 10-byte silicon serial in hex")
+        if action in ("program", "recover"):
             command.add_argument("--backup", required=True, type=Path, help="per-chip recovery directory")
         if action == "program":
             command.add_argument("--from-sha256", required=True, help="expected full flash hash from inspect")
+        if action == "field-backup":
+            command.add_argument("--boot-sha256", required=True, help="factory digest of the 7680-byte resident boot section")
+            command.add_argument("--out", required=True, type=Path, help="new 16 KiB service backup file")
+        if action == "field-restore":
+            command.add_argument("--image", required=True, type=Path, help="exact known-good per-unit flash backup")
+            command.add_argument("--sha256", required=True, help="trusted full flash digest from backup inventory")
     args = parser.parse_args()
-    flash = pinned_flash()
+    if args.action == "field-restore":
+        flash = args.image.read_bytes()
+    elif args.action in ("field-backup", "inspect"):
+        flash = None
+    else:
+        flash = pinned_flash()
     if args.action in (None, "check"):
         print(f"R9 development image, full {len(flash)} byte flash SHA-256 {digest(flash)}")
         return
@@ -208,6 +245,10 @@ def main():
             raise ValueError("expected 20 hex digits for the silicon serial")
         if args.action == "program" and not re.fullmatch(r"[0-9a-f]{64}", args.from_sha256):
             raise ValueError("expected a full lowercase SHA-256 from inspect")
+        if args.action in ("field-backup", "field-restore"):
+            expected = args.boot_sha256 if args.action == "field-backup" else args.sha256
+            if not re.fullmatch(r"[0-9a-f]{64}", expected):
+                raise ValueError("expected a trusted full lowercase SHA-256")
     exe = shutil.which(args.avrdude)
     if not exe:
         raise FileNotFoundError("AVRDUDE 8.1 executable not found")
